@@ -156,6 +156,7 @@ The filters are off by default. The "Before" pictures are the original 2D view w
 - Quick item switching, controller rumble, support for MSU-1 music
 - A tube television (CRT) with curved glass and glowing dots, and picture filters like those of classic emulators
 - Settings menu inside the game, in English and German
+- The story in [your language](#other-languages), taken from your own copy in that language
 
 ## What you need
 
@@ -181,6 +182,12 @@ The filters are off by default. The "Before" pictures are the original 2D view w
    The programs are not signed, so your system warns you the first time. On Windows choose **More info → Run anyway**. On a Mac open **System Settings → Privacy & Security** and choose **Open Anyway**.
 2. Drop your game file onto the window, or click to choose it. The game data is prepared once, on your computer. Nothing is uploaded.
 3. Play. Press **Esc** for the settings.
+
+### Other languages
+
+The game always runs on the USA version. If you also own it in another language, drop that file onto the window, at the first start or at any time while you play. Its texts are added and switched on right away, and your saved games stay as they are. Switch back and forth with **Language of the game** in the settings.
+
+This works with the unmodified German, French, Canadian French and European English versions, and with some fan translations: Spanish, Portuguese, Polish, Dutch, Swedish and the English *Redux*. Only the texts change. Words that are part of the graphics, like those on the item screen, stay English.
 
 ## Controls
 
@@ -241,7 +248,8 @@ Choose with up and down, change with left and right or **Enter**, go back with *
 | **Own music** | on | Plays [your own tracks](#your-own-music) instead of the original music. Shows *No files* if there are none |
 | **Rumble** | on | Vibration of the controller |
 | **Switch items with L/R** | on | Changes the item without opening the item screen |
-| **Language of this menu** | your system | English or German. The language of the game itself does not change |
+| **Language of the game** | English | Every [language you have added](#other-languages). Applies from the next text on |
+| **Language of this menu** | your system | English or German |
 | **Keys...** | | Gives every button of the game a new key. **Enter**, then press the key. Keys that are already taken are refused |
 | **Reset everything** | | Back to the defaults, including keys and picture filters. Language and full screen stay as they are |
 
@@ -300,12 +308,13 @@ Put MSU-1 tracks into the `msu` folder (see [where your files are](#where-your-f
 
 Saved games are in `saves`, your own music goes into `msu`, and `zelda3.ini` has more options. On Windows and Linux they are next to the game. On a Mac they are in `~/Library/Application Support/Zelda 3 HD-2D`: in the Finder choose **Go → Go to Folder** and paste that.
 
-To update, unpack the new package and copy `saves`, `msu` and `zelda3_assets.dat` over from the old folder. On a Mac just replace the app.
+To update, unpack the new package and copy `saves`, `msu`, `zelda3_assets.dat` and any `zelda3_language_….dat` over from the old folder. On a Mac just replace the app.
 
 ## If something goes wrong
 
 - **It runs slowly:** set *3D resolution* to 75 % or 50 % under **Esc → Picture filters**, and turn off *Tube*, *TV signal* and *Glow and depth*.
 - **Your game file is refused:** it has to be the unmodified USA version.
+- **Your translation is not recognized:** only exact versions work, listed in `assets/util.py`. There are often several translations into the same language.
 - **The first start fails:** details are in `first_start.log`. If you built the game yourself, you need Python 3 and an internet connection for this step.
 - **Too dark at night:** change the time of day, or turn day and night off in the settings.
 

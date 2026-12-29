@@ -28,6 +28,7 @@
 #include "audio.h"
 #include "hd2d/settings.h"
 #include "hd2d/first_start.h"
+#include "hd2d/language.h"
 #include "hd2d/sound.h"
 #include "hd2d/dev.h"
 #include "hd2d/hd2d.h"
@@ -315,7 +316,7 @@ int main(int argc, char** argv) {
                        g_config.extend_y * kPpuRenderFlags_Height240 |
                        g_config.no_sprite_limits * kPpuRenderFlags_NoSpriteLimits;
   ZeldaEnableMsu(g_config.enable_msu);
-  ZeldaSetLanguage(g_config.language);
+  Hd2dLanguage_Start();
 
   if (argc >= 1 && strcmp(argv[0], "--hd2d-dev") == 0) {
     g_audio_mutex = SDL_CreateMutex();
@@ -416,6 +417,7 @@ int main(int argc, char** argv) {
 #else
   mkdir("saves", 0755);
 #endif
+  if (g_hd2d_prefs.game_language >= 0) Hd2dSettings_Save();  // chosen at the first start, when there was no folder yet
 
   ZeldaReadSram();
 
@@ -475,12 +477,17 @@ int main(int argc, char** argv) {
       case SDL_KEYUP:
         HandleInput(event.key.keysym.sym, event.key.keysym.mod, false);
         break;
+      case SDL_DROPFILE:  // a ROM in another language
+        Hd2dLanguage_Drop(event.drop.file);
+        SDL_free(event.drop.file);
+        break;
       case SDL_QUIT:
         running = false;
         break;
       }
     }
 
+    Hd2dLanguage_Frame();
     if (g_paused != audiopaused) {
       audiopaused = g_paused;
       if (device)

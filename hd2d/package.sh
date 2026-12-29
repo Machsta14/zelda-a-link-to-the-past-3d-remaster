@@ -99,7 +99,7 @@ cp hd2d/README.md "$out/LIESMICH.md"  # the short German guide
 cp LICENSE.txt "$out/"
 cp "$work/SDL2-$sdl/LICENSE.txt" "$out/LICENSE-SDL.txt"
 
-bad=$(find "$out" -type f \( -iname '*.sfc' -o -iname '*.smc' -o -name 'zelda3_assets*' -o -name '*.sav' -o -name '*.bps' -o -name '*.ppm' -o -name '*.pcm' -o -name '*.brr' -o -name '*.spc' -o -name '*.yaml' \))
+bad=$(find "$out" -type f \( -iname '*.sfc' -o -iname '*.smc' -o -name 'zelda3_assets*' -o -name 'zelda3_language*' -o -name '*.sav' -o -name '*.bps' -o -name '*.ppm' -o -name '*.pcm' -o -name '*.brr' -o -name '*.spc' -o -name '*.yaml' \))
 [ -z "$bad" ] || { echo "GAME DATA IN THE PACKAGE:"; echo "$bad"; exit 1; }
 cd release
 case $system in

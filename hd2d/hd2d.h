@@ -31,6 +31,8 @@ bool Hd2d_IsOn(int what);
 void Hd2d_Switch(int what);
 bool Hd2d_FpsOn(void);
 void Hd2d_NoNotice(void);
+void Hd2d_ShowText(const char *text);   // up to 40 letters
+const char *Hd2d_TextShown(void);       // or NULL
 void Hd2d_ShowHint(void);   // how to come to the settings
 float Hd2d_Hour(void);      // of the day outside, 12 if it is always day
 #ifdef __cplusplus

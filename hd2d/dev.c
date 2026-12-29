@@ -18,6 +18,7 @@
 #include <SDL.h>
 #include "third_party/gl_core/gl_core_3_1.h"
 #include "hd2d/settings.h"
+#include "hd2d/language.h"
 #include "hd2d/sound.h"
 #include "src/sprite_main.h"
 #include "src/audio.h"
@@ -35,6 +36,7 @@ extern int16 g_dsp_effects[534 * 2];
 #include "src/dungeon.h"
 #include "src/overworld.h"
 #include "src/load_gfx.h"
+#include "src/misc.h"
 #include "src/sprite.h"
 #include "src/ancilla.h"
 #include "src/player.h"
@@ -285,6 +287,11 @@ static int Render(int slot, int first, int frames, int every, int buttons, int w
       for (int k = 0; k < kDungeonRoomChests_SIZE; k += 3) if (c[k + 1] & 0x80 && dungeon_room_index == strtol(getenv("ITEM"), NULL, 16)) printf("big %x: %x\n", (c[k] | c[k + 1] << 8) & 0x7fff, c[k + 2]);
       for (int k = 0; k < kDungeonRoomChests_SIZE; k += 3) if (((c[k] | c[k + 1] << 8) & 0x7fff) == dungeon_room_index) c[k + 2] = strtol(getenv("ITEM"), NULL, 16);
     }
+    if (getenv("DROP")) {  // <ROM>: as if it had been dropped onto the window
+      if (i == 2) Hd2dLanguage_Drop(getenv("DROP"));
+      Hd2dLanguage_Frame(), SDL_Delay(16);
+    }
+    if (getenv("TEXT") && i == (getenv("LATER") ? atoi(getenv("LATER")) : 5)) dialogue_message_index = atoi(getenv("TEXT")), Main_ShowTextMessage();
     if (getenv("GIFT") && i == 4) item_receipt_method = 0, Link_ReceiveItem(strtol(getenv("GIFT"), NULL, 16), 0);
     if (getenv("BEHEAD") && i == atoi(getenv("BEHEAD"))) sprite_state[1] = sprite_state[2] = 0;  // Trinexx without its two heads
     if (getenv("FETCH") && i > 30 && main_module_index == 7 && submodule_index == 0)  // Link stands where the prize lies

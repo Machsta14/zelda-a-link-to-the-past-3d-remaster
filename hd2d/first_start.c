@@ -3,6 +3,7 @@
 #include <string.h>
 #include <SDL.h>
 #include "hd2d/first_start.h"
+#include "hd2d/language.h"
 #include "hd2d/settings.h"
 #ifdef _WIN32
 #include <windows.h>
@@ -75,22 +76,21 @@ static void Sha1(const Uint8 *data, size_t size, char *hex) {
   sprintf(hex, "%08X%08X%08X%08X%08X", h[0], h[1], h[2], h[3], h[4]);
 }
 
-enum { kFile_Good, kFile_Unreadable, kFile_Other };
-static int Check(const char *path) {
+bool Hd2dRom_Sum(const char *path, char *sum) {
+  sum[0] = 0;
   FILE *f = fopen(path, "rb");
-  if (!f) return kFile_Unreadable;
+  if (!f) return false;
   fseek(f, 0, SEEK_END);
   const long size = ftell(f);
-  if (size < 0x100000 || size > 0x100000 + 0x200) { fclose(f); return kFile_Other; }
+  if (size < 0x100000 || size > 0x400200) { fclose(f); return true; }  // translations can be larger than the original
   Uint8 *data = malloc(size);
   fseek(f, 0, SEEK_SET);
   const bool ok = data && fread(data, 1, size, f) == (size_t)size;
   fclose(f);
-  char hex[41] = "";
   const long head = (size & 0xfffff) == 0x200 ? 0x200 : 0;  // some files have a header in front
-  if (ok) Sha1(data + head, size - head, hex);
+  if (ok) Sha1(data + head, size - head, sum);
   free(data);
-  return !ok ? kFile_Unreadable : strcmp(hex, "6D4F10A8B10E10DBE624CB23CF03B88BB8252973") ? kFile_Other : kFile_Good;
+  return ok;
 }
 
 // A path as one word for the shell.
@@ -134,7 +134,7 @@ static int Choose(void *unused) {
 
 // Makes the data. In a finished package there is a program for it, else Python does it.
 static char g_last[200];
-static int Make(void *path) {
+bool Hd2dRom_Make(const char *path, const char *file) {
   char quoted[4096], own[2048] = "", program[4096], command[9000], line[512];
   Quote(quoted, sizeof(quoted), path);
   char *base = SDL_GetBasePath();  // beside the game, or inside the app of a Mac
@@ -159,7 +159,11 @@ static int Make(void *path) {
     code = Close(p);
   }
   if (log) fclose(log);
-  SDL_AtomicSet(&g_result, code == 0 && Exists(kData) ? 1 : 2);
+  return code == 0 && Exists(file);
+}
+static const char *g_file;  // what comes out of it
+static int Make(void *path) {
+  SDL_AtomicSet(&g_result, Hd2dRom_Make(path, g_file) ? 1 : 2);
   SDL_AtomicSet(&g_busy, 0);
   return 0;
 }
@@ -170,7 +174,7 @@ static void Center(unsigned *px, int y, const char *text, unsigned ink) {
 
 bool Hd2dFirstStart(void) {
   static unsigned px[kW * kH];
-  static char path[2048];
+  static char path[2048], other[2048], file[64];  // other: a ROM in another language, for its texts
   if (SDL_Init(SDL_INIT_VIDEO) != 0) { fprintf(stderr, "%s is missing. Make it with: python3 hd2d/prepare.py <your ROM>\n", kData); return false; }
   SDL_Window *window = SDL_CreateWindow("Zelda 3 HD-2D", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, kW * 3, kH * 3, SDL_WINDOW_ALLOW_HIGHDPI);
   SDL_Renderer *renderer = window ? SDL_CreateRenderer(window, -1, 0) : NULL;
@@ -178,41 +182,61 @@ bool Hd2dFirstStart(void) {
   SDL_Texture *texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, kW, kH);
   SDL_RenderSetLogicalSize(renderer, kW, kH);
   enum { kAsk, kChoosing, kMaking } state = kAsk;
+  bool usa = false;  // the game is there, now it is about a language
+  int language = 0;
   const char *trouble = NULL;
   bool done = false, closed = false;
   const char *script = getenv("FIRST_START_ROM");  // for checks: as if it had been dropped here
+  const char *script2 = getenv("FIRST_START_LANGUAGE");
   const char *shot = getenv("FIRST_START_SHOT");
   for (int frame = 0; !done && !closed; frame++) {
     SDL_Event e;
     bool open = false, got = false;
     while (SDL_PollEvent(&e)) {
       if (e.type == SDL_QUIT) closed = true;
-      if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_ESCAPE) closed = true;
+      if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_ESCAPE) usa ? (open = true) : (closed = true);
       if ((e.type == SDL_KEYDOWN && (e.key.keysym.sym == SDLK_RETURN || e.key.keysym.sym == SDLK_SPACE)) || e.type == SDL_MOUSEBUTTONUP) open = true;
       if (e.type == SDL_DROPFILE) {
-        if (state == kAsk) snprintf(path, sizeof(path), "%s", e.drop.file), got = true;
+        const int what = Hd2dLanguage_OfRom(e.drop.file);
+        if (state == kAsk || (!usa && what > 0)) {  // maybe several at once
+          if (what > 0) snprintf(other, sizeof(other), "%s", e.drop.file), language = what, trouble = NULL;
+          else if (!usa) snprintf(path, sizeof(path), "%s", e.drop.file), got = true;
+          else trouble = what == kLanguage_Usa ? T("DIE USA-FASSUNG IST SCHON DA.", "THE USA VERSION IS THERE ALREADY.") : T("DIESE DATEI KENNT DAS SPIEL NICHT.", "THE GAME DOES NOT KNOW THIS FILE.");
+        }
         SDL_free(e.drop.file);
       }
     }
+    if (script2 && frame == 3) snprintf(other, sizeof(other), "%s", script2), language = Hd2dLanguage_OfRom(other);
     if (script && frame == 5) snprintf(path, sizeof(path), "%s", script), got = true;
-    if (state == kAsk && open && !got) {
+    if (usa && state == kAsk && !other[0] && (open || (script && !shot))) { done = true; break; }  // to the game
+    if (state == kAsk && open && !got && !usa) {
       SDL_AtomicSet(&g_busy, 1), state = kChoosing;
       SDL_DetachThread(SDL_CreateThread(Choose, "choose", NULL));
     } else if (state == kChoosing && !SDL_AtomicGet(&g_busy)) {
       state = kAsk;
-      if (g_choice[0]) snprintf(path, sizeof(path), "%s", g_choice), got = true;
+      const int what = g_choice[0] ? Hd2dLanguage_OfRom(g_choice) : 0;
+      if (what > 0) snprintf(other, sizeof(other), "%s", g_choice), language = what, trouble = NULL;
+      else if (g_choice[0]) snprintf(path, sizeof(path), "%s", g_choice), got = true;
     } else if (state == kMaking && !SDL_AtomicGet(&g_busy)) {
       state = kAsk;
-      if (SDL_AtomicGet(&g_result) == 1) done = true;
-      else trouble = T("DAS HAT NICHT GEKLAPPT. SIEHE FIRST_START.LOG", "THAT DID NOT WORK. SEE FIRST_START.LOG");
+      const bool good = SDL_AtomicGet(&g_result) == 1;
+      if (good && !usa) usa = true, trouble = NULL;
+      else if (good) { Hd2dLanguage_Choose(language), done = true; break; }
+      if (usa && !good) other[0] = 0;
+      if (!good) trouble = T("DAS HAT NICHT GEKLAPPT. SIEHE FIRST_START.LOG", "THAT DID NOT WORK. SEE FIRST_START.LOG");
     }
     if (got) {
-      const int kind = Check(path);
-      trouble = kind == kFile_Unreadable ? T("DIE DATEI L[SST SICH NICHT LESEN.", "THE FILE CANNOT BE READ.") : kind == kFile_Other ? T("DAS IST NICHT DIE USA-FASSUNG DES SPIELS.", "THIS IS NOT THE USA VERSION OF THE GAME.") : NULL;
-      if (kind == kFile_Good) {
-        SDL_AtomicSet(&g_busy, 1), SDL_AtomicSet(&g_result, 0), state = kMaking;
+      const int kind = Hd2dLanguage_OfRom(path);
+      trouble = kind == kLanguage_Unreadable ? T("DIE DATEI L[SST SICH NICHT LESEN.", "THE FILE CANNOT BE READ.") : kind != kLanguage_Usa ? T("DAS IST NICHT DIE USA-FASSUNG DES SPIELS.", "THIS IS NOT THE USA VERSION OF THE GAME.") : NULL;
+      if (kind == kLanguage_Usa) {
+        SDL_AtomicSet(&g_busy, 1), SDL_AtomicSet(&g_result, 0), state = kMaking, g_file = kData;
         SDL_DetachThread(SDL_CreateThread(Make, "make", path));
       }
+    }
+    if (usa && other[0] && state == kAsk) {
+      Hd2dLanguage_File(language, file, sizeof(file));
+      SDL_AtomicSet(&g_busy, 1), SDL_AtomicSet(&g_result, 0), state = kMaking, g_file = file;
+      SDL_DetachThread(SDL_CreateThread(Make, "make", other));
     }
     const unsigned gold = 0xffd8a830, white = 0xfff8f8f8, grey = 0xffa8a8b8, red = 0xfff87060;
     for (int y = 0; y < kH; y++)
@@ -225,26 +249,38 @@ bool Hd2dFirstStart(void) {
       for (int y = 0; y < 14; y++)
         for (int x = -y / 2; x <= y / 2; x++) px[(20 + (k > 0) * 15 + y) * kW + kW / 2 + (k == 0 ? 0 : k == 1 ? -8 : 8) + x] = y > 11 ? 0xffb88820 : 0xfff8d850;
     if (state == kMaking) {
-      Center(px, 70, T("DEIN SPIEL WIRD VORBEREITET.", "YOUR GAME IS BEING PREPARED."), white);
+      Center(px, 70, usa ? T("DIE SPRACHE WIRD HINZUGEF]GT.", "THE LANGUAGE IS BEING ADDED.") : T("DEIN SPIEL WIRD VORBEREITET.", "YOUR GAME IS BEING PREPARED."), white);
       Center(px, 82, T("DAS PASSIERT NUR BEIM ERSTEN MAL.", "THIS HAPPENS ONLY ONCE."), grey);
       for (int y = 104; y < 110; y++)
         for (int x = 80; x < 240; x++) px[y * kW + x] = (x - 80 + 160 - frame * 2 % 160) % 160 < 40 ? gold : 0xff302818;
+    } else if (usa) {
+      Center(px, 58, T("DAS SPIEL IST BEREIT. ANDERE SPRACHE?", "THE GAME IS READY. ANOTHER LANGUAGE?"), white);
+      Center(px, 67, T("DANN BRAUCHT ES AUCH DIE FASSUNG DIESER SPRACHE.", "THEN IT ALSO NEEDS THE VERSION IN THAT LANGUAGE."), grey);
+      Center(px, 97, T("ZIEH SIE HIERHER", "DROP IT HERE"), 0xfff8e080);
+      if (trouble) Center(px, 134, trouble, red);
+      Center(px, 146, T("ENTER ODER KLICK: SPIELEN", "ENTER OR CLICK: PLAY"), 0xfff8e080);
+      Center(px, 158, T("DAS GEHT AUCH SP[TER, IM LAUFENDEN SPIEL.", "THIS ALSO WORKS LATER, WHILE YOU PLAY."), 0xff808090);
     } else {
+      if (other[0]) {
+        char text[80];
+        snprintf(text, sizeof(text), T("%s ERKANNT. ES FEHLT NOCH DIE USA-FASSUNG.", "%s FOUND. THE USA VERSION IS STILL MISSING."), Hd2dLanguage_Name(language));
+        Center(px, 134, text, 0xff80f080);
+      }
       Center(px, 58, T("ZUM SPIELEN BRAUCHST DU DEINE EIGENE SPIELDATEI:", "TO PLAY YOU NEED YOUR OWN COPY OF THE GAME:"), white);
       Center(px, 67, "ZELDA: A LINK TO THE PAST (USA), .SFC / .SMC", grey);
       Center(px, 91, T("ZIEH DIE DATEI HIERHER", "DROP THE FILE HERE"), 0xfff8e080);
       Center(px, 103, T("ODER KLICK ZUM AUSW[HLEN", "OR CLICK TO CHOOSE IT"), grey);
-      if (trouble) Center(px, 134, trouble, red);
+      if (trouble) Center(px, 144, trouble, red);
       Center(px, 156, T("ES WIRD NICHTS HOCHGELADEN. ALLES BLEIBT HIER.", "NOTHING IS UPLOADED. EVERYTHING STAYS HERE."), 0xff808090);
     }
     SDL_UpdateTexture(texture, NULL, px, kW * 4);
     SDL_RenderClear(renderer), SDL_RenderCopy(renderer, texture, NULL, NULL), SDL_RenderPresent(renderer);
-    if (shot && frame == 40) {
+    if (shot && (usa ? state == kAsk : frame == 40)) {
       FILE *f = fopen(shot, "wb");
       fprintf(f, "P6 %d %d 255\n", kW, kH);
       for (int i = 0; i < kW * kH; i++) fputc(px[i] >> 16 & 255, f), fputc(px[i] >> 8 & 255, f), fputc(px[i] & 255, f);
       fclose(f);
-      if (!script || trouble) closed = true;
+      if (!script || trouble || usa) closed = true;
     }
     SDL_Delay(16);
   }

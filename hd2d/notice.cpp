@@ -64,6 +64,7 @@ const Glyph kFont[] = {
 
 std::chrono::steady_clock::time_point g_until;
 bool g_on, g_filter, g_effects, g_hint;
+char g_text[48];
 
 // Frame rate: pictures really shown, counted for half a second, and the longest wait for one of them.
 bool g_fps_on;
@@ -89,7 +90,7 @@ void Box(unsigned *pixels, int width, int x0, int y0, const char *text, unsigned
 }  // namespace
 
 void ShowNotice(bool on) {
-  g_on = on, g_filter = g_effects = g_hint = false;
+  g_on = on, g_filter = g_effects = g_hint = false, g_text[0] = 0;
   g_until = std::chrono::steady_clock::now() + std::chrono::milliseconds(2500);
 }
 
@@ -115,8 +116,14 @@ void Text(unsigned *pixels, int width, int x0, int y0, const char *text, unsigne
 extern "C" void Hd2dText(unsigned *pixels, int width, int x, int y, const char *text, unsigned ink) { hd2d::Text(pixels, width, x, y, text, ink); }
 extern "C" bool Hd2d_FpsOn(void) { return hd2d::g_fps_on; }
 extern "C" void Hd2d_NoNotice(void) { hd2d::g_until = {}; }
+extern "C" void Hd2d_ShowText(const char *text) {
+  hd2d::ShowNotice(true);
+  hd2d::g_until += std::chrono::milliseconds(1500);
+  snprintf(hd2d::g_text, sizeof(hd2d::g_text), "%s", text);
+}
+extern "C" const char *Hd2d_TextShown(void) { return hd2d::g_text[0] && std::chrono::steady_clock::now() < hd2d::g_until ? hd2d::g_text : nullptr; }
 extern "C" void Hd2d_ShowHint(void) {
-  hd2d::g_hint = true;
+  hd2d::g_hint = true, hd2d::g_text[0] = 0;
   hd2d::g_until = std::chrono::steady_clock::now() + std::chrono::seconds(6);
 }
 extern "C" void Hd2d_ToggleFps(void) {
@@ -150,7 +157,7 @@ extern "C" void Hd2d_DrawNotice(unsigned *pixels, int width, int height, int red
   if (std::chrono::steady_clock::now() >= g_until || height < 40 || width < 160) return;
   const unsigned gold = 0xff000000u | 0xd8u << red_shift | 0xa8u << 8 | 0x30u << (16 - red_shift);
   const bool de = g_hd2d_prefs.german != 0;
-  const char *text = g_hint ? (de ? "ESC: EINSTELLUNGEN" : "ESC: SETTINGS") : g_effects ? (de ? g_on ? "EFFEKTE: AN" : "EFFEKTE: AUS" : g_on ? "EFFECTS: ON" : "EFFECTS: OFF") :
+  const char *text = g_text[0] ? g_text : g_hint ? (de ? "ESC: EINSTELLUNGEN" : "ESC: SETTINGS") : g_effects ? (de ? g_on ? "EFFEKTE: AN" : "EFFEKTE: AUS" : g_on ? "EFFECTS: ON" : "EFFECTS: OFF") :
     g_filter ? (de ? g_on ? "LEUCHTEN: AN" : "LEUCHTEN: AUS" : g_on ? "GLOW: ON" : "GLOW: OFF") : !g_on ? (de ? "3D: AUS" : "3D: OFF") : de ? "3D: AN" : "3D: ON";
   Box(pixels, width, (width - (int)strlen(text) * 6 - 7) / 2, height - 24, text, gold, 0xfff8f8f8u);
 }

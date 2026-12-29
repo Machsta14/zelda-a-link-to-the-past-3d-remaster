@@ -1,6 +1,18 @@
 # Makes zelda3_assets.dat from the player's own ROM:  python3 hd2d/prepare.py <ROM>
+# With a ROM in another language it makes zelda3_language_<code>.dat instead, the texts of the game.
 # Called by the game at its first start. Nothing leaves this computer.
-import os, shutil, subprocess, sys, tempfile
+import hashlib, os, shutil, subprocess, sys, tempfile
+
+def is_usa(rom):
+    with open(rom, 'rb') as f:
+        data = f.read()
+    return hashlib.sha1(data[0x200:] if len(data) & 0xfffff == 0x200 else data).hexdigest() == '6d4f10a8b10e10dbe624cb23cf03b88bb8252973'
+
+def run_language(folder, rom, target):
+    sys.path.insert(0, os.path.join(folder, 'assets'))
+    import runpy
+    sys.argv = [os.path.join(folder, 'assets', 'extract_language.py'), rom, target]
+    runpy.run_path(sys.argv[0], run_name='__main__')
 
 def run(folder, rom):
     tool = os.path.join(folder, 'assets', 'restool.py')
@@ -39,9 +51,15 @@ def main():
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as work:
             for name in ('assets', 'other'):
                 shutil.copytree(os.path.join(sys._MEIPASS, name), os.path.join(work, name))
-            run(work, rom)
-            os.chdir(os.path.dirname(target))
-            shutil.move(os.path.join(work, 'zelda3_assets.dat'), target)
+            if is_usa(rom):
+                run(work, rom)
+                os.chdir(os.path.dirname(target))
+                shutil.move(os.path.join(work, 'zelda3_assets.dat'), target)
+            else:
+                run_language(work, rom, os.path.dirname(target))
+                os.chdir(os.path.dirname(target))
+    elif not is_usa(rom):
+        run_language(folder, rom, os.getcwd())
     else:
         run(folder, rom)
     print('done')

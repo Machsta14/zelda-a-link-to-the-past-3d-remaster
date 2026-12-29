@@ -21,6 +21,7 @@ typedef struct Hd2dPrefs {
   int tube_old;     // with it: the picture is 4:3
   int tube_fine;    // with it: weaker spots and lines
   int angle;        // of the camera, in degrees more than the usual 41
+  int game_language;  // see language.h, -1: nothing chosen yet
 } Hd2dPrefs;
 enum { kHd2dAngle_Usual = 41, kHd2dAngle_Least = 30, kHd2dAngle_Most = 55 };
 extern Hd2dPrefs g_hd2d_prefs;

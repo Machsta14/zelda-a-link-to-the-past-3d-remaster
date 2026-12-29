@@ -7,6 +7,10 @@ extern "C" {
 // False: he closed the window.
 bool Hd2dFirstStart(void);
 bool Hd2dFirstStart_Needed(void);
+// Its SHA-1, without the header some files have in front. False: cannot be read. Something of another size gets an empty one. `sum`: 41 letters.
+bool Hd2dRom_Sum(const char *path, char *sum);
+// Runs prepare.py with it and waits. True: `file` is there now.
+bool Hd2dRom_Make(const char *path, const char *file);
 void Hd2dText(unsigned *pixels, int width, int x, int y, const char *text, unsigned ink);
 #ifdef __cplusplus
 }

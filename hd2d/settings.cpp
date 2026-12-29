@@ -6,6 +6,7 @@
 #include <SDL.h>
 #include "hd2d/clock.h"
 #include "hd2d/hd2d.h"
+#include "hd2d/language.h"
 #include "hd2d/notice.h"
 #include "hd2d/settings.h"
 extern "C" {
@@ -17,7 +18,7 @@ extern "C" {
 #include "snes/ppu.h"
 }
 
-Hd2dPrefs g_hd2d_prefs = { 1, 1, 1, 1, 1, 1, 0, 128, 1, 100, 0, 0, 0, 0, {}, 0, 0, 0, 0 };
+Hd2dPrefs g_hd2d_prefs = { 1, 1, 1, 1, 1, 1, 0, 128, 1, 100, 0, 0, 0, 0, {}, 0, 0, 0, 0, -1 };
 
 namespace {
 const char kFile[] = "saves/hd2d_settings.txt";
@@ -26,12 +27,12 @@ unsigned g_turned;           // when something was changed that shows in the pic
 int g_row, g_page, g_wait = -1, g_taken;   // g_wait: the control that gets a new key
 
 // [ \ ] stand for the three letters with dots
-enum Row { kView, kAngle, kFilters, kEffects, kDay, kHour, kCamera, kSoft, kPicture, kFps, kFull, kVolume, kPlaces, kMusic, kRumble, kItems, kLanguage, kKeyPage, kDefaults, kBack, kRows };
+enum Row { kView, kAngle, kFilters, kEffects, kDay, kHour, kCamera, kSoft, kPicture, kFps, kFull, kVolume, kPlaces, kMusic, kRumble, kItems, kGame, kLanguage, kKeyPage, kDefaults, kBack, kRows };
 const char *const kNames[kRows][2] = {
   { "3D-ANSICHT", "3D VIEW" }, { "KAMERAWINKEL", "CAMERA ANGLE" }, { "LEUCHTEN UND TIEFE", "GLOW AND DEPTH" }, { "EFFEKTE", "EFFECTS" }, { "TAG UND NACHT", "DAY AND NIGHT" }, { "UHRZEIT", "TIME OF DAY" },
   { "BOSS-KAMERA", "BOSS CAMERA" }, { "WEICHE KAMERA", "SOFT CAMERA" }, { "BILDFILTER...", "PICTURE FILTERS..." }, { "BILDRATE ZEIGEN", "SHOW FRAME RATE" }, { "VOLLBILD", "FULL SCREEN" },
   { "LAUTST[RKE", "VOLUME" }, { "KLANG NACH ORT", "SOUND OF THE PLACE" }, { "EIGENE MUSIK", "OWN MUSIC" },
-  { "VIBRATION", "RUMBLE" }, { "ITEMWECHSEL MIT L/R", "SWITCH ITEMS WITH L/R" }, { "SPRACHE DIESES MEN]S", "LANGUAGE OF THIS MENU" },
+  { "VIBRATION", "RUMBLE" }, { "ITEMWECHSEL MIT L/R", "SWITCH ITEMS WITH L/R" }, { "SPRACHE DES SPIELS", "LANGUAGE OF THE GAME" }, { "SPRACHE DIESES MEN]S", "LANGUAGE OF THIS MENU" },
   { "TASTEN...", "KEYS..." }, { "ALLES ZUR]CKSETZEN", "RESET EVERYTHING" }, { "ZUR]CK ZUM SPIEL", "BACK TO THE GAME" },
 };
 // The filters of the emulators, and how much is drawn
@@ -102,13 +103,14 @@ void Change(int row, int by) {  // by 0: the main button
   case kMusic: if (MusicFiles()) flip(p.own_music), SwitchMusic(); break;
   case kRumble: flip(p.rumble); break;
   case kItems: flip(p.item_switch), ApplyItems(); break;
+  case kGame: Hd2dLanguage_Step(by); return;
   case kLanguage: flip(p.german); break;
   case kKeyPage: if (!by) g_page = 1, g_row = 0; return;
   case kDefaults: {
     if (by) return;
-    const int german = p.german, full = p.fullscreen;
+    const int german = p.german, full = p.fullscreen, game = p.game_language;
     const bool music = p.own_music != 0;
-    p = Hd2dPrefs{ 1, 1, 1, 1, 1, 1, full, 128, german, 100, 0, 0, 0, 0, {}, 0, 0, 0, 0 };
+    p = Hd2dPrefs{ 1, 1, 1, 1, 1, 1, full, 128, german, 100, 0, 0, 0, 0, {}, 0, 0, 0, 0, game };
     if (!music) SwitchMusic();
     SetPicture(0, true), SetPicture(1, false), SetPicture(2, true), SetPicture(3, false), hd2d::ClockSet(true), ApplyItems(), ResetControlKeys();
     break;
@@ -169,6 +171,7 @@ void ValueOf(int row, char *to, size_t size) {
   case kMusic: if (MusicFiles()) on(p.own_music); else snprintf(to, size, "%s", T("KEINE DATEIEN", "NO FILES")); break;
   case kRumble: on(p.rumble); break;
   case kItems: on(p.item_switch); break;
+  case kGame: snprintf(to, size, "%s", Hd2dLanguage_Name(Hd2dLanguage_Now())); break;
   case kLanguage: snprintf(to, size, "%s", T("DEUTSCH", "ENGLISH")); break;
   }
 }
@@ -210,6 +213,7 @@ extern "C" void Hd2dSettings_Load(void) {
       if (!strcmp(name, "tube")) p.tube = std::min(std::max(v, 0), 3);
       if (!strcmp(name, "tube_old")) p.tube_old = v != 0;
       if (!strcmp(name, "tube_fine")) p.tube_fine = v != 0;
+      if (!strcmp(name, "game_language")) p.game_language = v;
       if (!strcmp(name, "grey")) p.grey = v != 0;
       if (!strcmp(name, "angle")) p.angle = std::min(std::max(v, (int)kHd2dAngle_Least), (int)kHd2dAngle_Most) - kHd2dAngle_Usual;
       int tune;
@@ -239,6 +243,7 @@ extern "C" void Hd2dSettings_Save(void) {
   fprintf(f, "camera %d\nsoft %d\nrumble %d\nplaces %d\nmusic %d\nitems %d\nfullscreen %d\ngerman %d\nvolume %d\nsharp %d\n", p.camera, p.soft, p.rumble, p.place_sound, p.own_music, p.item_switch, p.fullscreen, p.german, p.volume, p.sharp);
   fprintf(f, "refine %d\ntv %d\nscan %d\ngrey %d\ntube %d\ntube_old %d\ntube_fine %d\n", p.refine, p.tv, p.scan, p.grey, p.tube, p.tube_old, p.tube_fine);
   fprintf(f, "angle %d\n", kHd2dAngle_Usual + p.angle);
+  if (p.game_language >= 0) fprintf(f, "game_language %d\n", p.game_language);
   for (int i = 0; i < 5; i++) fprintf(f, "tune%d %d\n", i, p.tune[i]);
   for (int i = 0; i < 12; i++) if (ControlKeyChanged(i)) fprintf(f, "key%d %d\n", i, GetControlKey(i));
   fclose(f);
@@ -340,6 +345,6 @@ extern "C" void Hd2dSettings_Draw(unsigned *pixels, int width, int height, int r
     hd2d::Text(pixels, width, x0 + 10, y, (g_page ? kControls[i] : kNames[i])[tongue], here ? white : grey);
     hd2d::Text(pixels, width, x0 + w - 10 - (int)strlen(value) * 6, y, value, here ? bright : grey);
   }
-  const char *help = g_wait >= 0 ? T("ESC: DOCH NICHT", "ESC: KEEP IT") : g_page ? T("ENTER: NEUE TASTE   ESC: ZUR]CK", "ENTER: NEW KEY   ESC: BACK") : T("PFEILE: [NDERN   ESC: SCHLIESSEN", "ARROWS: CHANGE   ESC: CLOSE");
+  const char *told = Hd2d_TextShown(), *help = told ? told : !g_page && g_row == kGame ? Hd2dLanguage_Others() ? T("WEITERE: ROM INS FENSTER ZIEHEN", "MORE: DROP A ROM ONTO THE WINDOW") : T("ANDERE: ROM INS FENSTER ZIEHEN", "OTHERS: DROP A ROM ONTO THE WINDOW") : g_wait >= 0 ? T("ESC: DOCH NICHT", "ESC: KEEP IT") : g_page ? T("ENTER: NEUE TASTE   ESC: ZUR]CK", "ENTER: NEW KEY   ESC: BACK") : T("PFEILE: [NDERN   ESC: SCHLIESSEN", "ARROWS: CHANGE   ESC: CLOSE");
   hd2d::Text(pixels, width, x0 + (w - (int)strlen(help) * 6) / 2, y0 + h - 10, help, colour(0x80, 0x80, 0x90));
 }
