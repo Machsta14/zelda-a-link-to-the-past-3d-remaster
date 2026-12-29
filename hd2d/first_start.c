@@ -122,7 +122,7 @@ static int Make(void *path) {
     while (fgets(line, sizeof(line), p)) {
       if (log) fputs(line, log);
       line[strcspn(line, "\r\n")] = 0;
-      if (line[0]) snprintf(g_last, sizeof(g_last), "%s", line);
+      if (line[0]) snprintf(g_last, sizeof(g_last), "%.*s", (int)sizeof(g_last) - 1, line);  // only its beginning is shown
     }
     code = pclose(p);
   }
