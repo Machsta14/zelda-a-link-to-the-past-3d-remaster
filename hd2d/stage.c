@@ -8,7 +8,8 @@ static uint32_t Colour(uint16_t c) {
   return (r << 3 | r >> 2) | (g << 3 | g >> 2) << 8 | (b << 3 | b >> 2) << 16 | 0xff000000u;
 }
 
-static void TakeLayer(const Ppu *p, int n, uint32_t *out) {
+// high: where the layer lies in front, may be NULL
+static void TakeLayer(const Ppu *p, int n, uint32_t *out, uint8_t *high) {
   const BgLayer *l = &p->bgLayer[n];
   const bool two = n == 2;  // bits for each pixel, half of the others
   // Where a name is chosen the letters scroll from the middle of the picture on, and only inside their frame.
@@ -27,10 +28,11 @@ static void TakeLayer(const Ppu *p, int n, uint32_t *out) {
       const uint16_t a = p->vram[at & 0x7fff], b = two ? 0 : p->vram[(at + 8) & 0x7fff];
       const int c = (a >> k & 1) | (a >> (k + 8) & 1) << 1 | (b >> k & 1) << 2 | (b >> (k + 8) & 1) << 3;
       out[y * 256 + x] = c ? Colour(p->cgram[(t >> 10 & 7) * (two ? 4 : 16) + c]) : 0;
+      if (high) high[y * 256 + x] = t >> 13 & 1;
     }
 }
 
-static void TakeFigures(const Ppu *p, uint32_t *out) {
+static void TakeFigures(const Ppu *p, uint32_t *out, uint8_t *level) {
   static const uint8 kSizes[8][2] = { { 8, 16 }, { 8, 32 }, { 8, 64 }, { 16, 32 }, { 16, 64 }, { 32, 64 }, { 16, 32 }, { 16, 32 } };
   memset(out, 0, 256 * 224 * 4);
   for (int i = 127; i >= 0; i--) {
@@ -49,7 +51,9 @@ static void TakeFigures(const Ppu *p, uint32_t *out) {
         const int at = (t & 0x100 ? p->objTileAdr2 : p->objTileAdr1) + tile * 16 + (v & 7), k = 7 - (u & 7);
         const uint16_t a = p->vram[at & 0x7fff], b = p->vram[(at + 8) & 0x7fff];
         const int c = (a >> k & 1) | (a >> (k + 8) & 1) << 1 | (b >> k & 1) << 2 | (b >> (k + 8) & 1) << 3;
-        if (c) out[sy * 256 + sx] = Colour(p->cgram[128 + (t >> 9 & 7) * 16 + c]);
+        if (!c) continue;
+        out[sy * 256 + sx] = Colour(p->cgram[128 + (t >> 9 & 7) * 16 + c]);
+        if (level) level[sy * 256 + sx] = t >> 12 & 3;
       }
   }
 }
@@ -97,12 +101,37 @@ static void OpenWall(const Ppu *p, uint32_t *px) {
     }
 }
 
+bool Hd2dStage_Floors(void) { return main_module_index == 14 && submodule_index == 3 && overworld_map_state >= 1 && overworld_map_state <= 6; }
+
+// The map of a dungeon: the layers put together the way the console does it.
+static void TakeFloors(const Ppu *p, uint32_t *out) {
+  static uint32_t px[kHd2dLayers][256 * 224];
+  static uint8_t at[kHd2dLayers][256 * 224];
+  const int on = p->screenEnabled[0] | p->screenEnabled[1];
+  for (int i = 0; i < 3; i++) if (on >> i & 1) TakeLayer(p, i, px[i], at[i]); else memset(px[i], 0, sizeof(px[i]));
+  if (on >> 4 & 1) TakeFigures(p, px[3], at[3]); else memset(px[3], 0, sizeof(px[3]));
+  const uint32_t back = Colour(p->cgram[0]);
+  for (int i = 0; i < 256 * 224; i++) {
+    uint32_t c = back;
+    int best = -1;
+    for (int k = 0; k < kHd2dLayers; k++) {
+      if (!px[k][i]) continue;
+      static const uint8_t kFront[3][2] = { { 8, 12 }, { 7, 11 }, { 1, 15 } };
+      int front = k == 3 ? 2 + 4 * at[k][i] : kFront[k][at[k][i]];
+      if (!(p->screenEnabled[0] >> (k == 3 ? 4 : k) & 1)) front = 0;  // it only shows where nothing else is
+      if (front > best) best = front, c = px[k][i];
+    }
+    out[i] = c;
+  }
+}
+
 const Hd2dStage *Hd2dStage_Capture(void) {
   static Hd2dStage s;
   const Ppu *p = g_zenv.ppu;
   const int m = main_module_index;
   const bool map = p->mode == 7 && ((m == 14 && (submodule_index == 7 || submodule_index == 10)) || (m == 20 && attract_sequence == 1));
-  s.kind = p->forcedBlank ? kHd2dStage_None : map ? kHd2dStage_Map : p->mode != 1 ? kHd2dStage_None :
+  const bool floors = Hd2dStage_Floors() && p->mode == 1;
+  s.kind = p->forcedBlank ? kHd2dStage_None : floors ? kHd2dStage_Floors : map ? kHd2dStage_Map : p->mode != 1 ? kHd2dStage_None :
            m == 0 || (m == 26 && submodule_index >= 34) ? kHd2dStage_Title : m >= 1 && m <= 4 ? kHd2dStage_Menu : m == 25 && subsubmodule_index >= 5 ? kHd2dStage_Triforce : kHd2dStage_None;
   if (!s.kind) { memset(g_markers, 0, sizeof(g_markers)); return &s; }
   s.brightness = p->brightness / 15.0f;
@@ -115,9 +144,14 @@ const Hd2dStage *Hd2dStage_Capture(void) {
     TakeMarkers(p, &s);
     return &s;
   }
+  if (floors) {
+    s.shown[0] = true, s.shown[1] = s.shown[2] = s.shown[3] = s.land = s.names = false;
+    TakeFloors(p, s.px[0]);
+    return &s;
+  }
   for (int i = 0; i < 3; i++)
-    if ((s.shown[i] = (p->screenEnabled[0] | p->screenEnabled[1]) >> i & 1)) TakeLayer(p, i, s.px[i]);
-  if ((s.shown[3] = p->screenEnabled[0] >> 4 & 1)) TakeFigures(p, s.px[3]);
+    if ((s.shown[i] = (p->screenEnabled[0] | p->screenEnabled[1]) >> i & 1)) TakeLayer(p, i, s.px[i], NULL);
+  if ((s.shown[3] = p->screenEnabled[0] >> 4 & 1)) TakeFigures(p, s.px[3], NULL);
   if (s.kind == kHd2dStage_Menu && s.shown[0]) OpenWall(p, s.px[0]);
   if (m == 26) s.shown[1] = false;  // the land takes the place of the drawn sky
   s.names = m == 26;

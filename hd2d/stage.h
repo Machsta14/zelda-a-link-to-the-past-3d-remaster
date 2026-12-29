@@ -9,7 +9,7 @@
 extern "C" {
 #endif
 
-enum { kHd2dStage_None, kHd2dStage_Title, kHd2dStage_Menu, kHd2dStage_Triforce, kHd2dStage_Map };
+enum { kHd2dStage_None, kHd2dStage_Title, kHd2dStage_Menu, kHd2dStage_Triforce, kHd2dStage_Map, kHd2dStage_Floors };  // Floors: the map of a dungeon
 enum { kHd2dLayer_Bg1, kHd2dLayer_Bg2, kHd2dLayer_Bg3, kHd2dLayer_Figures, kHd2dLayers };
 
 typedef struct Hd2dGold {     // a piece of the Triforce, a solid body
@@ -23,7 +23,7 @@ typedef struct Hd2dMarker { float x, y; int size; uint32_t px[256]; } Hd2dMarker
 
 typedef struct Hd2dStage {
   int kind;
-  bool shown[kHd2dLayers];
+  bool shown[kHd2dLayers];    // Floors has only the first, the whole picture
   uint32_t px[kHd2dLayers][256 * 224];  // RGBA, 0 where nothing is drawn
   float brightness;
   int num_gold;
@@ -38,6 +38,7 @@ typedef struct Hd2dStage {
 } Hd2dStage;
 
 const Hd2dStage *Hd2dStage_Capture(void);
+bool Hd2dStage_Floors(void);              // the map of a dungeon is open: its pictures lie where those of the room were
 Hd2dScene *Hd2dScene_Land(float time);    // the land around the castle, for behind the title
 void Hd2dStage_Marker(int slot, uint8_t big, uint8_t flags, uint8_t ch);  // the game marks a place on the map: link_x_coord_spexit, link_y_coord_spexit
 

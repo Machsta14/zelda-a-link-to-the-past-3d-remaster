@@ -1856,6 +1856,7 @@ static bool FollowWarp(Hd2dScene *s) {
 
 bool Hd2dScene_Available(void) {
   if (g_in_story) return true;
+  if (Hd2dStage_Floors()) return false;
   const Ppu *ppu = g_zenv.ppu;
   int module = main_module_index;
   if (module == 14)

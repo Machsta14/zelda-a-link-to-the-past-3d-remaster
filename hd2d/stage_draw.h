@@ -44,6 +44,13 @@ void main() {
   vec2 px = vec2(gl_FragCoord.x, uSize.y - gl_FragCoord.y);
   vec2 q = (px - floor(uSize * 0.5)) / (uDot * uZoom) + vec2(128, 112) + uShift;
   ivec2 p = ivec2(floor(q));
+  if (uMode > 4.5) {                                                // the map of a dungeon, its wall goes on to all sides
+    p = clamp(p, ivec2(0), ivec2(255, 223));
+    vec4 c = at(p);
+    if (uRefine > 0 && p == ivec2(floor(q))) c = refine(uTex, q, vec4(0, 0, 256, 224)), c.rgb /= max(c.a, 0.01);
+    o = vec4(c.rgb * uBright, 1);
+    return;
+  }
   if (uMode > 3.5) { o = vec4(0, 0, 0, uBright); return; }          // dims all behind it
   if (uMode > 0.5 && uMode < 2.5) {                                 // the hall
     p.x = fold(p.x), p.y = clamp(p.y, 0, 223);
@@ -93,7 +100,8 @@ class StageView {
     const float dot = std::max(std::floor(h / 224.0f), 1.0f);
     for (int i = 0; i < kHd2dLayers; i++)
       if (s.shown[i]) Upload(tex_[i], 256, 224, s.px[i]);
-    if (s.kind == kHd2dStage_Triforce) {
+    if (s.kind == kHd2dStage_Floors) Layer(s, 0, 5, w, h, dot, 0, 0, 1, time);
+    else if (s.kind == kHd2dStage_Triforce) {
       const float sway = std::sin(time * 0.35f), fill = h / 224.0f / dot * 1.03f;
       Layer(s, 1, 1, w, h, dot, sway * 1.6f, 0, fill, time);
       Dust(w, h, time, s.brightness);
