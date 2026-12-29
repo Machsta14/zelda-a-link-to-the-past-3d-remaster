@@ -1,4 +1,5 @@
 #include "messaging.h"
+#include "hd2d/hd2d.h"
 #include "hd2d/stage.h"
 #include "zelda_rtl.h"
 #include "variables.h"
@@ -1444,6 +1445,12 @@ out:
   link_y_coord_spexit = ybak;
 }
 
+// The map in 3D shows more than the original picture. It takes the real place, the sprite itself stays below the picture.
+static bool WorldMap_BeyondThePicture(Point16U *pt) {
+  pt->x = 0, pt->y = 0xf8;
+  return Hd2d_IsOn(0);
+}
+
 static bool WorldMap_CalculateOamCoordinates(Point16U *pt) {  // 8ac39f
   if (overworld_map_flags == 0) {
     int j = -(link_y_coord_spexit >> 4) + M7Y_copy + (link_y_coord_spexit >> 3 & 1) - 0xc0;
@@ -1465,10 +1472,10 @@ static bool WorldMap_CalculateOamCoordinates(Point16U *pt) {  // 8ac39f
   } else {
     uint16 t0 = -(link_y_coord_spexit >> 4) + M7Y_copy - 0x80;
     if (t0 >= 0x100)
-      return false;
+      return WorldMap_BeyondThePicture(pt);
     uint16 t1 = t0 * 37 >> 4;
     if (t1 >= 333)
-      return false;
+      return WorldMap_BeyondThePicture(pt);
     uint8 yval = kOverworldMap_tab1[t1];
     uint16 t2 = link_x_coord_spexit;
     bool below = t2 < 0x7F8;
@@ -1489,7 +1496,7 @@ static bool WorldMap_CalculateOamCoordinates(Point16U *pt) {  // 8ac39f
     uint16 xval = t11 - BG1HOFS_copy2;
     int xt = enhanced_features0 & kFeatures0_ExtendScreen64 ? 0x48 : 0;
     if ((uint16)(xval + 0x80 + xt) >= (0x100 + xt * 2))
-      return false;
+      return WorldMap_BeyondThePicture(pt);
     pt->x = xval + 0x81;
     pt->y = yval + 16;
     return true;
