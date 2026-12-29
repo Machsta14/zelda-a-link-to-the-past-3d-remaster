@@ -215,6 +215,7 @@ Choose with up and down, change with left and right or **Enter**, go back with *
 | Setting | Default | What it does |
 | --- | --- | --- |
 | **3D view** | on | The 3D world. Off shows the original 2D picture. Same as **H** |
+| **Camera angle** | 41 degrees | How steeply the camera looks down: 30 (low, you see far ahead) to 55 (almost from above, like the original). The picture follows while you change it, Enter goes back to 41 |
 | **Glow and depth** | off | Bright things glow, and what is near or far away gets a little blurry. Same as **M** |
 | **Effects** | on | Fog, weather and light moods, sparks, small animals and the special look of spells and weapons. Same as **E** |
 | **Day and night** | on | The light outside changes with the time. Off means it is always day |

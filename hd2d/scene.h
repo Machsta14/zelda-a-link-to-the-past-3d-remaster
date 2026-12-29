@@ -159,6 +159,7 @@ typedef struct Hd2dScene {
   int x0, y0;                 // overworld pixel position of cell 0,0
   bool dark_world;
   bool story_night;           // the night of rain in which the story begins
+  bool staged;                // the story before the game, the Triforce and the credits: always the usual camera
   bool falls;                 // Zora's waterfall: its woods stand like those of the clearing
   bool grove;                 // the clearing of the Master Sword: 256 x 512 pixels, around it only woods
   uint8_t mood;               // what is in the air there, see effects.h
@@ -251,6 +252,7 @@ bool Hd2dFar_Moves(int k);                    // sprite k can be seen, so it act
 bool Hd2dFar_MakeRoom(int last);              // frees one of the sprites 0..last for one close by
 
 extern float g_hd2d_dev_zoom;  // for whole rooms in one picture: the camera is this much further away, and all parts of a room are visible
+extern int g_hd2d_dev_tick;     // for films: the number of the picture instead of the clock, -1 for the clock
 int Hd2dRoom_Group(const uint16_t *words, const uint8_t *attr, const uint8_t *low, int x, int y, int far);  // the part of a room at a cell, -1: none; 64 x 64 cells
 void Hd2dRoom_GroupMap(const uint16_t *words, const uint8_t *attr, const uint8_t *low, int16_t *groups);  // the same for all 64 x 64 cells
 // Barrels and shelves count as wall in the game. Marks those that stand in the room as things (2).

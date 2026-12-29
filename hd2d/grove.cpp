@@ -393,7 +393,8 @@ void Terrain::PaintLeaves(const uint8_t (&greens)[5]) {
 
 void Terrain::EmitCrown(const Crown &tree, const CrownArt &art) {
   // Directions of the picture, in a world where heights are 1.22 times as large.
-  constexpr float kSin = 0.656f, kCos = 0.755f, kTall = 1.22f;
+  const float kSin = std::sin(leaf_pitch_), kCos = std::cos(leaf_pitch_), kTall = 1.22f;
+  leaves_ = true;
   auto style = [&](float x, float h, float z, float u, float v, float sway, float nx, float ny, float nz) {
     Vertex q{};
     q.x = x0_ + x, q.y = h + tree.lift, q.z = y0_ + z + tree.lift, q.u = u, q.v = v, q.u1 = (float)(w_ * kCell), q.v1 = (float)(art.high * kCell);

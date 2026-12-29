@@ -62,14 +62,19 @@ Mat4 Ortho(float half_w, float half_h, float n, float f) {
 }
 
 // ------------------------------------------------------------- look & feel --
-const float kPitch = 41.0f * 3.14159f / 180;
+const float kUsualPitch = 41.0f * 3.14159f / 180;
+float g_pitch = kUsualPitch;           // how steeply the camera looks down, the player can change it
 const float kTanHalfFov = 0.206f;      // 23 degrees: a long lens keeps the miniature look, and the far end hardly wider than the near one
 const float kDistance = 448.5f;
 const float kSideDoor = 16;            // the same for one in a wall at the side
 const float kSouthDoor = 0;            // and how far one sees him in one of the southern wall
 const float kDoorTop = 22;             // height of the opening of a door in a wall
 const float kStretch = 1.22f;          // heights are exaggerated a little, the camera foreshortens them
-const float kLean = 0.55f;             // how far upright cards turn towards the camera, 1 = fully
+// Upright cards turn towards the camera, all but this angle. They are as high in the picture then whatever its pitch is.
+const float kUpright = 0.45f * kUsualPitch;
+float CardLean() { return std::tan(g_pitch - kUpright); }
+// The original draws what is in the air so many pixels higher. How high that is in the world depends on the camera.
+float InTheAir() { return std::cos(kUsualPitch) / std::cos(g_pitch); }
 const Vec3 kSunDir = Normalize({ -0.62f, 1.0f, 0.38f });
 const int kShadowSize = 2048;
 
@@ -469,6 +474,8 @@ private:
   int scene_w_ = 0, scene_h_ = 0;
   Target ao_, ao2_, dof_, bloom_[3][2], fin_;
   float smooth_ground_ = 0;
+  float brink_[2] = {};  // how much higher the southern border lies than Link, and how much lower the northern one
+  bool have_brink_ = false;
   float link_h_ = 0, jump_left_ = 0, jump_front_ = 0;  // height of Link's feet, and what was left of his jump
   int jump_id_ = 0;
   bool have_ground_ = false;
@@ -752,7 +759,7 @@ void Renderer::UploadSprites(const Hd2dScene &s, const Mat4 &vp, int width, int 
       const float cy = (front - y) * kStretch;
       return (vp.m[2] * wx + vp.m[6] * cy + vp.m[10] * cz + vp.m[14]) / (vp.m[3] * wx + vp.m[7] * cy + vp.m[11] * cz + vp.m[15]);
     };
-    const float low = depth(p.foot_y), slope = (depth(p.foot_y - 32) - low) / 32;
+    const float low = depth(p.foot_y), slope = (depth(p.foot_y - 32 * InTheAir()) - low) / 32;
     a.nz = d.nz = low + (p.foot_y - p.y) * slope, b.nz = c.nz = low + (p.foot_y - p.y - p.size) * slope;
     // Who goes through a door disappears in its opening: beyond a line on the wall nothing of him is left.
     float edge = 0;
@@ -809,7 +816,8 @@ void Renderer::UploadSprites(const Hd2dScene &s, const Mat4 &vp, int width, int 
     if (!caped) mine(p);
   }
   for (int i = 0; i < s.num_stones; i++) {
-    const Hd2dStone &t = s.stones[i];
+    Hd2dStone t = s.stones[i];
+    t.height *= InTheAir();
     if (t.ball) {
       const float kRadius = 15, g = terrain_.GroundAt(t.x, t.y);
       Vec3 c{ t.x, (g + t.height) * kStretch + kRadius, t.y + g };
@@ -827,8 +835,8 @@ void Renderer::UploadSprites(const Hd2dScene &s, const Mat4 &vp, int width, int 
           if (Dot(r - c, r - c) < (kRadius - 1) * (kRadius - 1)) return true;
         return false;
       };
-      for (int n = 0; n < 48 && inside(); n++) c = c + Vec3{ 0, std::sin(kPitch), std::cos(kPitch) };
-      AppendBall(v, c.x, c.y / kStretch, c.z, kRadius, kStretch, kPitch, (float)(i % 8 * 32), (float)(stones_y + i / 8 * 32), kMatLoose);
+      for (int n = 0; n < 48 && inside(); n++) c = c + Vec3{ 0, std::sin(g_pitch), std::cos(g_pitch) };
+      AppendBall(v, c.x, c.y / kStretch, c.z, kRadius, kStretch, g_pitch, (float)(i % 8 * 32), (float)(stones_y + i / 8 * 32), kMatLoose);
       continue;
     }
     if (t.bumper) {
@@ -871,7 +879,7 @@ void Renderer::UploadSprites(const Hd2dScene &s, const Mat4 &vp, int width, int 
       AppendPot(v, t.x - 8, t.y + g - t.height - 9.36f, g, tu, tv, 1.7f, t.neck, kMatLoose);
     } else if (t.sign) {
       AppendSign(v, t.x - 8, t.y + g - t.height, g, tu, tv, kMatLoose);
-      const float lean = std::tan(kPitch * kLean), len = std::sqrt(1 + lean * lean);  // what the shader does with things on the ground
+      const float lean = CardLean(), len = std::sqrt(1 + lean * lean);  // what the shader does with things on the ground
       for (size_t k = first; k < v.size(); k++) v[k].y += v[k].lean * (1.12f / len - 1), v[k].z -= v[k].lean * kStretch * lean * 1.12f / len;
     } else if (t.bush)
       AppendBush(v, t.x, t.y + g - t.height, g, (float)(i % 8 * 32), (float)(stones_y + i / 8 * 32), kMatLoose);
@@ -888,7 +896,7 @@ void Renderer::UploadSprites(const Hd2dScene &s, const Mat4 &vp, int width, int 
     for (int k = 0; k < 64 * 64; k++)
       if (px[(crown_top + k / 64) * tw + k % 64]) top = std::min(top, k / 64), bottom = k / 64 + 1;
     const float g = std::max(terrain_.GroundAt(s.crown.x, s.crown.y), terrain_.GroundAt(s.crown.x, s.crown.y + 20));
-    if (bottom > top) AppendCrown(v, s.crown.x, s.crown.y + g, g + s.crown.up * 1.09f, 32, (float)(crown_top + top), (float)(bottom - top), kMatCrown);
+    if (bottom > top) AppendCrown(v, s.crown.x, s.crown.y + g, g + s.crown.up * 1.09f * InTheAir(), 32, (float)(crown_top + top), (float)(bottom - top), kMatCrown);
   }
   crown_count_ = (int)v.size() - crown_first_;
   glBindTexture(GL_TEXTURE_2D, sprite_tex_);
@@ -1685,6 +1693,7 @@ GLuint Renderer::PostEffects(int rw, int rh, float aspect, float link_z) {
 
 bool Renderer::Draw(GLuint flat_tex, int flat_w, int flat_h, GLuint target, int width, int height) {
   auto now = std::chrono::steady_clock::now();
+  if (g_hd2d_dev_tick >= 0) now = start_ + std::chrono::microseconds((long long)g_hd2d_dev_tick * 1000000 / 60);  // a film: every picture is 1/60 s
   float dt = std::min(std::chrono::duration<float>(now - last_).count(), 0.1f);
   const Hd2dStage &stage = *Hd2dStage_Capture();
   const bool on_stage = enabled_ && stage.kind != kHd2dStage_None && width >= 16 && height >= 16;
@@ -1721,6 +1730,10 @@ bool Renderer::Draw(GLuint flat_tex, int flat_w, int flat_h, GLuint target, int 
     return true;
   }
   if (!s.valid) mix_ = 0, have_ground_ = have_window_ = false;
+  // The menus and the story are arranged for the usual camera.
+  const float pitch = in_land_ || s.staged ? kUsualPitch : (41.0f + g_hd2d_prefs.angle) * 3.14159f / 180;
+  if (in_land_ || instant_ || !have_ground_ || std::fabs(pitch - g_pitch) < 0.002f) g_pitch = pitch;
+  else g_pitch += (pitch - g_pitch) * (1 - std::exp(-dt / 0.07f));
   if (mix_ <= 0 || width < 16 || height < 16) {
     Hd2dFar_SetView(nullptr);
     return false;
@@ -1734,15 +1747,18 @@ bool Renderer::Draw(GLuint flat_tex, int flat_w, int flat_h, GLuint target, int 
   glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
   glActiveTexture(GL_TEXTURE0);
   glDisable(GL_BLEND), glDisable(GL_CULL_FACE), glDisable(GL_SCISSOR_TEST);
-  if (terrain_version_ != s.map_version) {
+  // The painted leaves of some woods face the camera. They are made again once it has come to rest.
+  const bool turned = terrain_.leaves() && std::fabs(terrain_.leaf_pitch() - pitch) > 0.001f && g_pitch == pitch;
+  if (terrain_version_ != s.map_version || turned) {
     terrain_version_ = s.map_version;
     std::vector<std::pair<int, int>> changed;
-    if (!getenv("FULL") && terrain_.Clear(s, &changed)) {
+    if (!turned && !getenv("FULL") && terrain_.Clear(s, &changed)) {
       glBindBuffer(GL_ARRAY_BUFFER, map_vbo_);
       for (const auto &c : changed) glBufferSubData(GL_ARRAY_BUFFER, c.first * sizeof(Vertex), (c.second - c.first) * sizeof(Vertex), terrain_.vertices().data() + c.first);
     } else {
     // Another area counts its heights from another level. Nobody shall see that.
     float before = terrain_.GroundAt(s.focus_x, s.focus_y);
+    terrain_.SetLeafPitch(pitch);
     terrain_.Build(s);
     before = terrain_.GroundAt(s.focus_x, s.focus_y) - before;
     smooth_ground_ += before, link_h_ += before;
@@ -1803,23 +1819,39 @@ bool Renderer::Draw(GLuint flat_tex, int flat_w, int flat_h, GLuint target, int 
   const float kMostShift = 0.65f, kBelow = -14;  // the ground may lie lower than Link and is seen further out then
   float dist = kDistance * g_hd2d_dev_zoom, half_h = kTanHalfFov * dist, half_w = half_h * aspect;
   auto reach = [&](float shift, float above) {  // how far one sees behind the centre, at a height above the ground
-    float h = dist * std::sin(kPitch) + shift * half_h * std::cos(kPitch) - above, back = dist * std::cos(kPitch) - shift * half_h * std::sin(kPitch);
-    return h / std::tan(kPitch - std::atan(kTanHalfFov * (1 - shift))) - back;
+    float h = dist * std::sin(g_pitch) + shift * half_h * std::cos(g_pitch) - above, back = dist * std::cos(g_pitch) - shift * half_h * std::sin(g_pitch);
+    return h / std::tan(g_pitch - std::atan(kTanHalfFov * (1 - shift))) - back;
   };
   // A small area is narrower than the far end of the picture. The camera goes a little closer there.
-  const float wide = window_[2] - window_[0], widest = 2 * half_w * (1 + reach(0, -84) * std::cos(kPitch) / dist);
+  const float wide = window_[2] - window_[0], widest = 2 * half_w * (1 + reach(0, -84) * std::cos(g_pitch) / dist);
   dist *= std::min(std::max(wide / widest, 0.8f), 1.0f), half_h = kTanHalfFov * dist, half_w = half_h * aspect;
-  float low = dist * std::cos(kPitch) - dist * std::sin(kPitch) / std::tan(kPitch + std::atan(kTanHalfFov));  // the same towards the camera
-  float cy = std::max(std::min(view_y + 6, window_[3] - low - 2), window_[1] + reach(0, kBelow));
+  float low = dist * std::cos(g_pitch) - dist * std::sin(g_pitch) / std::tan(g_pitch + std::atan(kTanHalfFov));  // the same towards the camera
+  // Where the southern border lies higher than Link or the northern one lower, a low camera would see beyond it.
+  // So much further it sees there for each step of height:
+  auto south = [](float pitch) { return kStretch / std::tan(pitch) - 1; };
+  auto north = [](float pitch, float shift) { return kStretch / std::tan(pitch - std::atan(kTanHalfFov * (1 - shift))) - 1; };
+  float brink[2] = { 0, 0 };
+  if (!s.indoors && g_pitch < kUsualPitch)
+    for (int k = -8; k <= 8; k++) {
+      brink[0] = std::max(brink[0], terrain_.GroundAt(view_x + half_w * k / 8, window_[3] - 4) - smooth_ground_);
+      brink[1] = std::max(brink[1], smooth_ground_ - terrain_.GroundAt(view_x + half_w * 1.4f * k / 8, window_[1] + 4));
+    }
+  for (int k = 0; k < 2; k++) brink_[k] = have_brink_ && !instant_ && s.white < 1 ? brink_[k] + (brink[k] - brink_[k]) * std::min(dt * 5, 1.0f) : brink[k];
+  have_brink_ = true;
+  const float end = window_[3] - brink_[0] * std::max(south(g_pitch) - south(kUsualPitch), 0.0f);
+  const bool sky = s.y0 < 0 && !s.falls && !s.grove;  // north of the world the clouds go on, one may see more of them
+  if (sky && g_pitch < kUsualPitch - 0.005f) shown[1] -= 350;
+  auto start = [&](float shift) { return window_[1] + (sky || s.sky_end ? 0 : brink_[1] * std::max(north(g_pitch, shift) - north(kUsualPitch, shift), 0.0f)); };
+  float cy = std::max(std::min(view_y + 6, end - low - 2), start(0) + reach(0, kBelow));
   cy = std::max(cy, s.focus_y + 6 - low);  // Link's feet and
   const float air = 36 + std::min(std::max(s.focus_y - window_[1], 0.0f) * 0.12f, 16.0f);  // more space the further he is from the border
   float up = 0;
   if (cy > s.focus_y + reach(0, air)) {     // his head have to stay in the picture
-    while (up < kMostShift && window_[1] + reach(up, kBelow) > s.focus_y + reach(up, air)) up += 1 / 256.0f;
+    while (up < kMostShift && start(up) + reach(up, kBelow) > s.focus_y + reach(up, air)) up += 1 / 256.0f;
     cy = s.focus_y + reach(up, air);
   }
   // Widths, as multiples of half_w: at the far end of the picture and where Link is.
-  const float far_end = 1 + reach(up, kBelow) * std::cos(kPitch) / dist, here = 1 + (cy - s.focus_y) * std::cos(kPitch) / dist;
+  const float far_end = 1 + reach(up, kBelow) * std::cos(g_pitch) / dist, here = 1 + (cy - s.focus_y) * std::cos(g_pitch) / dist;
   const float left = window_[0] + far_end * half_w, right = window_[2] - far_end * half_w;
   // The far corners reach the border first. The lens moves sideways on the way there, so that the
   // camera can follow Link further and less of the map gets lost where he walks.
@@ -1837,12 +1869,12 @@ bool Renderer::Draw(GLuint flat_tex, int flat_w, int flat_h, GLuint target, int 
   cx = std::min(cx, see_left + here * half_w - middle);
 
   Vec3 at = { cx, smooth_ground_ * kStretch, cy + smooth_ground_ };
-  Vec3 lens = { side * half_w, up * half_h * std::cos(kPitch), -up * half_h * std::sin(kPitch) };
-  Vec3 eye = at + Vec3{ 0, std::sin(kPitch), std::cos(kPitch) } * dist + lens;
+  Vec3 lens = { side * half_w, up * half_h * std::cos(g_pitch), -up * half_h * std::sin(g_pitch) };
+  Vec3 eye = at + Vec3{ 0, std::sin(g_pitch), std::cos(g_pitch) } * dist + lens;
   // What the camera sees of the map, for the enemies there. High ground seems to lie further north.
   Hd2dRect seen{ cx + (side - 1) * half_w, cy, cx + (side + 1) * half_w, cy };
   for (float above : { -140.0f, 0.0f, 140.0f }) {
-    const float north = reach(up, above), wide_there = half_w * (1 + north * std::cos(kPitch) / dist);
+    const float north = reach(up, above), wide_there = half_w * (1 + north * std::cos(g_pitch) / dist);
     seen.y0 = std::min(seen.y0, cy - north), seen.x0 = std::min(seen.x0, cx - wide_there + side * half_w), seen.x1 = std::max(seen.x1, cx + wide_there + side * half_w);
   }
   seen.y1 = cy + low + 140;
@@ -1891,11 +1923,12 @@ bool Renderer::Draw(GLuint flat_tex, int flat_w, int flat_h, GLuint target, int 
   if (drama.flash > 0) for (float &c : day_.tint) c *= 1 + 3 * drama.flash * drama.flash;
   Spell(s, time, std::min(dt, 0.05f));
   const Vec3 sun = Normalize({ day_.from[0], day_.from[1], day_.from[2] });
-  Mat4 light = Mul(Ortho(330, 330, 10, 1100), LookAt(lc + sun * 550, lc, { 0, 0, -1 }));
+  const float lit = std::max(330.0f, reach(up, 0) + 60);  // the lower the camera, the further it sees
+  Mat4 light = Mul(Ortho(lit, lit, 10, 1100), LookAt(lc + sun * 550, lc, { 0, 0, -1 }));
   Vec3 fwd = Normalize(at + lens - eye);
   float link_z = Dot(Vec3{ s.focus_x, (ground + 8) * kStretch, s.focus_y + ground } - eye, fwd);
 
-  view_top_ = cy - 520 * g_hd2d_dev_zoom, view_bottom_ = cy + 300 * g_hd2d_dev_zoom;
+  view_top_ = cy - std::max(520 * g_hd2d_dev_zoom, reach(up, -140)), view_bottom_ = cy + 300 * g_hd2d_dev_zoom;
 
   uint32_t gc = Rgba(s.cgram[0]);
   Vec3 grass = { (gc & 255) / 255.0f, (gc >> 8 & 255) / 255.0f, (gc >> 16 & 255) / 255.0f };
@@ -1951,7 +1984,7 @@ bool Renderer::Draw(GLuint flat_tex, int flat_w, int flat_h, GLuint target, int 
   const float clear_z[4] = { 1500, 0, 0, 0 }, one = 1;
   glClearBufferfv(GL_COLOR, 0, clear_color), glClearBufferfv(GL_COLOR, 1, clear_z), glClearBufferfv(GL_DEPTH, 0, &one), glClear(GL_STENCIL_BUFFER_BIT);
   // Its texels are as large as those of the original on this screen. The sun is seen beside the pyramid, left of the magic meter.
-  const float dot = std::max(std::floor(rh / 224.0f + 0.25f), 1.0f), far_sky[4] = { std::floor(459 - 0.13f * rw / dot), 14, dot, s.sky_end };
+  const float dot = std::max(std::floor(rh / 224.0f + 0.25f), 1.0f), far_sky[4] = { std::floor(459 - 0.13f * rw / dot), 14, dot, s.sky_end > 0 ? s.sky_end : -1e6f };
   if (s.sky_end) {
     glDisable(GL_DEPTH_TEST), glBindVertexArray(empty_vao_), glColorMaski(1, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
     sky_sh_->Use(), sky_sh_->Set("uCover", 3), sky_sh_->Set("uFarSky", far_sky), sky_sh_->Set("uTop", (float)rh), sky_sh_->Set("uTint", Vec3{ day_.tint[0], day_.tint[1], day_.tint[2] }), BindTex(3, cover_tex_);
@@ -1966,7 +1999,7 @@ bool Renderer::Draw(GLuint flat_tex, int flat_w, int flat_h, GLuint target, int 
   scene_sh_->Set("uSunColor", Vec3{ 1.42f, 1.22f, 0.92f });
   scene_sh_->Set("uSkyColor", Vec3{ 0.27f, 0.35f, 0.50f });
   scene_sh_->Set("uBounceColor", Vec3{ 0.15f, 0.16f, 0.15f });
-  scene_sh_->Set("uLean", std::tan(kPitch * kLean)), scene_sh_->Set("uGrass", grass), scene_sh_->Set("uFog", fog);
+  scene_sh_->Set("uLean", CardLean()), scene_sh_->Set("uTall", InTheAir()), scene_sh_->Set("uGrass", grass), scene_sh_->Set("uFog", fog);
   scene_sh_->Set("uFogStart", kDistance * 1.35f), scene_sh_->Set("uFogEnd", kDistance * 2.6f);
   scene_sh_->Set("uRefine", g_hd2d_prefs.refine);
   scene_sh_->Set("uFilters", filters_ ? 1.0f : 0.0f), scene_sh_->Set("uArea", shown);

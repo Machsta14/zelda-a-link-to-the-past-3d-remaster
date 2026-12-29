@@ -21,6 +21,7 @@
 #include "hd2d/sound.h"
 #include "src/sprite_main.h"
 #include "src/audio.h"
+extern int16 g_dsp_effects[534 * 2];
 #include "src/config.h"
 #include "hd2d/hd2d.h"
 #include "hd2d/scene.h"
@@ -182,6 +183,34 @@ static void SettleInRoom(void) {
 
 void Link_ReceiveItem(uint8 item, int chest_position);
 
+// FILM=<file.mp4>: the pictures as a film, with the effects and the sounds of the place beside it (<file>.raw), without the music.
+static FILE *g_film, *g_film_sound;
+
+static void FilmBegin(const char *name, int w, int h) {
+  char text[2048];
+  snprintf(text, sizeof(text), "ffmpeg -loglevel error -y -f rawvideo -pix_fmt bgra -s %dx%d -r 60 -i - -vf vflip -c:v libx264 -preset veryfast -crf 12 -pix_fmt yuv420p '%s'", w, h, name);
+  g_film = popen(text, "w");
+  snprintf(text, sizeof(text), "%s.raw", name);
+  g_film_sound = fopen(text, "wb");
+}
+
+static void FilmPicture(GLuint fbo, int w, int h, bool write) {
+  int16 waste[735 * 2], sound[735 * 2];
+  ZeldaRenderAudio(waste, 735, 1), ZeldaDiscardUnusedAudioFrames();
+  for (int i = 0; i < 735; i++) {
+    const float at = i * 533.0f / 735;
+    const int k = (int)at;
+    for (int c = 0; c < 2; c++) sound[i * 2 + c] = (int16)(g_dsp_effects[k * 2 + c] + (g_dsp_effects[k * 2 + 2 + c] - g_dsp_effects[k * 2 + c]) * (at - k));
+  }
+  Hd2dSound_Mix(sound, 735, 44100, g_dsp_effects);
+  if (!write) return;
+  uint8 *px = malloc(w * h * 4);
+  glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+  glReadPixels(0, 0, w, h, GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, px);
+  fwrite(px, 4, w * h, g_film), fwrite(sound, 1, sizeof(sound), g_film_sound);
+  free(px);
+}
+
 static int Render(int slot, int first, int frames, int every, int buttons, int w, int h, const char *out) {
   SDL_Init(SDL_INIT_VIDEO);
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
@@ -213,7 +242,22 @@ static int Render(int slot, int first, int frames, int every, int buttons, int w
   if (getenv("CAMY")) BG2VOFS_copy2 = atoi(getenv("CAMY"));
   double worst = 0, total = 0;
   bool ok = false;
+  if (getenv("FILM")) FilmBegin(getenv("FILM"), w, h);
   for (int i = 0; i < frames; i++) {
+    if (g_film) g_hd2d_dev_tick = i;
+    if (getenv("ZOOM")) {  // <from>,<to>: the camera comes closer or goes away
+      float a = 1, b = 1;
+      sscanf(getenv("ZOOM"), "%f,%f", &a, &b);
+      float t = (float)i / frames;
+      t = t * t * (3 - 2 * t), g_hd2d_dev_zoom = a + (b - a) * t;
+    }
+    if (getenv("TOGGLE") && i == atoi(getenv("TOGGLE"))) Hd2d_SetEnabled(true, false);
+    if (getenv("SCRIPT")) {  // <frame>:<buttons hex>,...
+      for (const char *c = getenv("SCRIPT"); c; c = strchr(c, ',') ? strchr(c, ',') + 1 : NULL) {
+        int from = 0, what = 0;
+        if (sscanf(c, "%d:%x", &from, &what) == 2 && i >= from) buttons = what;
+      }
+    }
     if (g_toggle_test && (i == 60 || i == 120)) {
       if (FindCmdForSdlKey(SDLK_h, 0) != kKeys_ToggleHd2d) { printf("H is not mapped\n"); return 1; }
       Hd2d_Toggle();
@@ -355,7 +399,7 @@ static int Render(int slot, int first, int frames, int every, int buttons, int w
       }
     }
     if (getenv("BLADE") && button_b_frames) printf("%d: step %d tip %d,%d at %d,%d\n", i + 1, button_b_frames, (int8)player_oam_x_offset, (int8)player_oam_y_offset, link_x_coord - BG2HOFS_copy2, link_y_coord - BG2VOFS_copy2);
-    if (!getenv("HOLD") || i < 3) ZeldaRunFrame(i >= 8 && g_then >= 0 && !getenv("TAP") ? g_then : buttons), Hd2dDrama_Frame();
+    if (!getenv("HOLD") || i < 3) ZeldaRunFrame(i >= 8 && g_then >= 0 && !getenv("TAP") ? g_then : buttons), Hd2dDrama_Frame(), g_film ? Hd2dSound_Frame() : (void)0;
     if (getenv("SEQ") && i == 60) attract_sequence = atoi(getenv("SEQ")), attract_state = 6;
     // Only every n-th frame, for long scenes. A few frames before it too, for what grows slowly.
     if (getenv("EACH") && atoi(getenv("EACH")) - 1 - i % atoi(getenv("EACH")) > 3 && (i % 8)) continue;
@@ -390,14 +434,23 @@ static int Render(int slot, int first, int frames, int every, int buttons, int w
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 256, 224, 0, GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, g_pix);
     uint64 t = SDL_GetPerformanceCounter();
     if (getenv("FPS") && i == 0) Hd2d_ToggleFps();
-    if (getenv("SETTINGS") && i == frames - 1) {  // opened, and those keys pressed: u d l r e(nter) x(escape), other letters as they are after k
+    if (getenv("SETTINGS") && i == frames - (getenv("AFTER") ? atoi(getenv("AFTER")) : 1)) {  // AFTER= pictures before the end: opened, and those keys pressed: u d l r e(nter) x(escape), other letters as they are after k
       Hd2dSettings_Ask(), Hd2dSettings_Open();
       for (const char *c = getenv("SETTINGS"); *c; c++)
         Hd2dSettings_Key(*c == 'u' ? SDLK_UP : *c == 'd' ? SDLK_DOWN : *c == 'l' ? SDLK_LEFT : *c == 'r' ? SDLK_RIGHT : *c == 'e' ? SDLK_RETURN : *c == 'x' ? SDLK_ESCAPE : *c == 'k' && c[1] ? *++c : 0, 0);
     }
     Hd2d_CountPicture();
     ok = Hd2d_Draw(tex[0], 256, 224, fbo, w, h);
-    if (!ok) { const int dw = IntMin(w, h * 256 / 224); Hd2d_DrawFlat(tex[0], 224, fbo, w, h, (w - dw) / 2, 0, dw, h); }
+    if (!ok && getenv("TOGGLE")) {  // the original picture as it is, without any filter
+      static GLuint from;
+      if (!from) glGenFramebuffers(1, &from);
+      const int dw = h * 256 / 224;
+      glBindFramebuffer(GL_FRAMEBUFFER, fbo), glDisable(GL_SCISSOR_TEST), glClearColor(0, 0, 0, 1), glClear(GL_COLOR_BUFFER_BIT);
+      glBindFramebuffer(GL_READ_FRAMEBUFFER, from);
+      glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex[0], 0);
+      glBlitFramebuffer(0, 224, 256, 0, (w - dw) / 2, 0, (w - dw) / 2 + dw, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    } else if (!ok) { const int dw = IntMin(w, h * 256 / 224); Hd2d_DrawFlat(tex[0], 224, fbo, w, h, (w - dw) / 2, 0, dw, h); }
+    if (g_film) FilmPicture(fbo, w, h, !getenv("SKIP") || i >= atoi(getenv("SKIP")));
     const double cpu = (SDL_GetPerformanceCounter() - t) * 1000.0 / SDL_GetPerformanceFrequency();
     glFinish();
     double ms = (SDL_GetPerformanceCounter() - t) * 1000.0 / SDL_GetPerformanceFrequency();
@@ -419,6 +472,7 @@ static int Render(int slot, int first, int frames, int every, int buttons, int w
     if (ms > 14) printf("frame %d: %.1f ms\n", first + i, ms);
     if (i > 5) { total += ms; if (ms > worst) worst = ms; }
   }
+  if (g_film) pclose(g_film), fclose(g_film_sound);
   if (!every) SavePicture(out, fbo, w, h);
   if (getenv("KEEP")) SaveLoadSlot(kSaveLoad_Save, atoi(getenv("KEEP")));  // a new saved state of this place
   if (getenv("ITEMS")) printf("bombos=%d ether=%d quake=%d sword=%d magic=%d ", link_item_bombos_medallion, link_item_ether_medallion, link_item_quake_medallion, link_sword_type, link_magic_power);
@@ -1046,6 +1100,7 @@ int Hd2dDev_Main(int argc, char **argv) {
   if (getenv("TV")) g_hd2d_prefs.tv = atoi(getenv("TV"));
   if (getenv("SCAN")) g_hd2d_prefs.scan = atoi(getenv("SCAN"));
   if (getenv("TUBE")) g_hd2d_prefs.tube = atoi(getenv("TUBE"));
+  if (getenv("PITCH")) g_hd2d_prefs.angle = atoi(getenv("PITCH")) - kHd2dAngle_Usual;
   if (getenv("SHARP")) g_hd2d_prefs.sharp = atoi(getenv("SHARP"));
   if (getenv("FINE")) g_hd2d_prefs.tube_fine = 1;
   if (getenv("OLD")) g_hd2d_prefs.tube_old = 1;

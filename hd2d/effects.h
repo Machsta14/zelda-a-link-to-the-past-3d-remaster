@@ -292,7 +292,7 @@ public:
     x -= 1, up -= 1;  // a dot is drawn from its corner on, 3 pixels wide at first
     // Low ones float in front of him instead of being half in the ground, seen at the same place.
     const float low = std::max(up, 9.0f);
-    sparks_.push_back({ { x, ground + low / (std::cos(kPitch) * kStretch), foot_y + ground + (low - up) / std::sin(kPitch) }, {}, 0, 0.16f + 0.16f * Noise(spark_id_++, 403), 4 });
+    sparks_.push_back({ { x, ground + low / (std::cos(g_pitch) * kStretch), foot_y + ground + (low - up) / std::sin(g_pitch) }, {}, 0, 0.16f + 0.16f * Noise(spark_id_++, 403), 4 });
     sparks_.back().colour = colour;
   }
   void Burst(const Terrain &terrain, float x, float y, float h, int count, int kind, const Vec3 &colour = { 1, 1, 1 }, float wild = 1) {
@@ -432,7 +432,7 @@ private:
     for (int k = r; k > 2; k -= 2) Disc(out, p, k, t, alpha * 2 / r);
   }
   // The same place on the screen but closer, so that the ground does not cut a round shine off.
-  static Vec3 Nearer(const Vec3 &p, float by) { return { p.x, p.y + by * std::sin(kPitch), p.z + by * std::cos(kPitch) }; }
+  static Vec3 Nearer(const Vec3 &p, float by) { return { p.x, p.y + by * std::sin(g_pitch), p.z + by * std::cos(g_pitch) }; }
   void Flush(Floats &v) {
     if (v.empty()) return;
     glBindVertexArray(vao_), glBindBuffer(GL_ARRAY_BUFFER, vbo_);
@@ -499,7 +499,7 @@ private:
   }
   // Points of a box around the camera that repeats, so everything keeps its place while the camera moves.
   void Place(int i, uint32_t turn, float *x, float *y) const {
-    const float kWide = 560, kLong = 440, left = at_.x - kWide / 2, top = at_.z - kLong * 0.6f;
+    const float far = std::max(kUsualPitch / g_pitch, 1.0f), kWide = 560 * far, kLong = 440 * far, left = at_.x - kWide / 2, top = at_.z - kLong * 0.6f;
     *x = Noise(i, turn * 2 + 11) * kWide, *y = Noise(i, turn * 2 + 12) * kLong;
     *x += std::ceil((left - *x) / kWide) * kWide, *y += std::ceil((top - *y) / kLong) * kLong;
   }
@@ -1814,7 +1814,7 @@ if (Edge(px, py) < 10 || terrain_->TopAt(px, py, &top) || terrain_->TopAt(px, py
       const float half = 60, c[4] = { kGlow[i].r * power, kGlow[i].g * power, kGlow[i].b * power, half / 100 };
       for (int k : { 0, 1, 2, 0, 2, 3 }) {
         const float x = k == 1 || k == 2 ? half : -half, y = k > 1 ? half : -half;
-        Push(faces_, { p.x + x, p.y + y * std::cos(kPitch), p.z - y * std::sin(kPitch) }, x, y, c);
+        Push(faces_, { p.x + x, p.y + y * std::cos(g_pitch), p.z - y * std::sin(g_pitch) }, x, y, c);
       }
       for (int k = 0; k < 9; k++) {
         const float t = time_ * (0.45f + 0.03f * k) + k * 0.37f + i * 0.21f, age = t - std::floor(t);

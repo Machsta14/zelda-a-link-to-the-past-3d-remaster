@@ -16,17 +16,18 @@ extern "C" {
 #include "snes/ppu.h"
 }
 
-Hd2dPrefs g_hd2d_prefs = { 1, 1, 1, 1, 1, 1, 0, 128, 1, 100, 0, 0, 0, 0, {} };
+Hd2dPrefs g_hd2d_prefs = { 1, 1, 1, 1, 1, 1, 0, 128, 1, 100, 0, 0, 0, 0, {}, 0, 0, 0, 0 };
 
 namespace {
 const char kFile[] = "saves/hd2d_settings.txt";
 bool g_open, g_ask;
+unsigned g_turned;           // when the angle was changed: for a moment nothing else covers the picture
 int g_row, g_page, g_wait = -1, g_taken;   // g_wait: the control that gets a new key
 
 // [ \ ] stand for the three letters with dots
-enum Row { kView, kFilters, kEffects, kDay, kHour, kCamera, kSoft, kPicture, kFps, kFull, kVolume, kPlaces, kMusic, kRumble, kItems, kLanguage, kKeyPage, kDefaults, kBack, kRows };
+enum Row { kView, kAngle, kFilters, kEffects, kDay, kHour, kCamera, kSoft, kPicture, kFps, kFull, kVolume, kPlaces, kMusic, kRumble, kItems, kLanguage, kKeyPage, kDefaults, kBack, kRows };
 const char *const kNames[kRows][2] = {
-  { "3D-ANSICHT", "3D VIEW" }, { "LEUCHTEN UND TIEFE", "GLOW AND DEPTH" }, { "EFFEKTE", "EFFECTS" }, { "TAG UND NACHT", "DAY AND NIGHT" }, { "UHRZEIT", "TIME OF DAY" },
+  { "3D-ANSICHT", "3D VIEW" }, { "KAMERAWINKEL", "CAMERA ANGLE" }, { "LEUCHTEN UND TIEFE", "GLOW AND DEPTH" }, { "EFFEKTE", "EFFECTS" }, { "TAG UND NACHT", "DAY AND NIGHT" }, { "UHRZEIT", "TIME OF DAY" },
   { "BOSS-KAMERA", "BOSS CAMERA" }, { "WEICHE KAMERA", "SOFT CAMERA" }, { "BILDFILTER...", "PICTURE FILTERS..." }, { "BILDRATE ZEIGEN", "SHOW FRAME RATE" }, { "VOLLBILD", "FULL SCREEN" },
   { "LAUTST[RKE", "VOLUME" }, { "KLANG NACH ORT", "SOUND OF THE PLACE" }, { "EIGENE MUSIK", "OWN MUSIC" },
   { "VIBRATION", "RUMBLE" }, { "ITEMWECHSEL MIT L/R", "SWITCH ITEMS WITH L/R" }, { "SPRACHE DIESES MEN]S", "LANGUAGE OF THIS MENU" },
@@ -74,7 +75,12 @@ void Change(int row, int by) {  // by 0: the main button
   Hd2dPrefs &p = g_hd2d_prefs;
   auto flip = [&](int &v) { v = !v; };
   switch (row) {
-  case kView: case kFilters: case kEffects: Hd2d_Switch(row - kView); break;
+  case kView: Hd2d_Switch(0); break;
+  case kFilters: case kEffects: Hd2d_Switch(row - kFilters + 1); break;
+  case kAngle:
+    p.angle = by ? std::min(std::max(p.angle + by, (int)kHd2dAngle_Least - kHd2dAngle_Usual), (int)kHd2dAngle_Most - kHd2dAngle_Usual) : 0;
+    g_turned = SDL_GetTicks() + 1;
+    break;
   case kFps: Hd2d_Switch(3); break;
   case kDay: hd2d::ClockSet(!hd2d::ClockOn()); break;
   case kHour: hd2d::ClockSkip(by < 0 ? -1.0f : 1.0f); break;
@@ -93,7 +99,7 @@ void Change(int row, int by) {  // by 0: the main button
     if (by) return;
     const int german = p.german, full = p.fullscreen;
     const bool music = p.own_music != 0;
-    p = Hd2dPrefs{ 1, 1, 1, 1, 1, 1, full, 128, german, 100, 0, 0, 0, 0, {} };
+    p = Hd2dPrefs{ 1, 1, 1, 1, 1, 1, full, 128, german, 100, 0, 0, 0, 0, {}, 0, 0, 0, 0 };
     if (!music) SwitchMusic();
     SetPicture(0, true), SetPicture(1, false), SetPicture(2, true), SetPicture(3, false), hd2d::ClockSet(true), ApplyItems(), ResetControlKeys();
     break;
@@ -140,7 +146,9 @@ void ValueOf(int row, char *to, size_t size) {
   auto on = [&](bool v) { snprintf(to, size, "%s", v ? T("AN", "ON") : T("AUS", "OFF")); };
   to[0] = 0;
   switch (row) {
-  case kView: case kFilters: case kEffects: on(Hd2d_IsOn(row - kView)); break;
+  case kView: on(Hd2d_IsOn(0)); break;
+  case kFilters: case kEffects: on(Hd2d_IsOn(row - kFilters + 1)); break;
+  case kAngle: snprintf(to, size, "%d %s", kHd2dAngle_Usual + p.angle, T("GRAD", "DEGREES")); break;
   case kFps: on(Hd2d_IsOn(3)); break;
   case kDay: on(hd2d::ClockOn()); break;
   case kHour: { const float h = hd2d::ClockHour(); snprintf(to, size, "%02d:%02d", (int)h % 24, (int)(h * 60) % 60); break; }
@@ -194,6 +202,7 @@ extern "C" void Hd2dSettings_Load(void) {
       if (!strcmp(name, "tube_old")) p.tube_old = v != 0;
       if (!strcmp(name, "tube_fine")) p.tube_fine = v != 0;
       if (!strcmp(name, "grey")) p.grey = v != 0;
+      if (!strcmp(name, "angle")) p.angle = std::min(std::max(v, (int)kHd2dAngle_Least), (int)kHd2dAngle_Most) - kHd2dAngle_Usual;
       int tune;
       if (sscanf(name, "tune%d", &tune) == 1 && tune >= 0 && tune < 5) p.tune[tune] = std::min(std::max(v, -10), 10);
       if (!strcmp(name, "view")) SetPicture(0, v != 0);
@@ -220,6 +229,7 @@ extern "C" void Hd2dSettings_Save(void) {
   fprintf(f, "view %d\nfilters %d\neffects %d\nfps %d\n", Hd2d_IsOn(0), Hd2d_IsOn(1), Hd2d_IsOn(2), Hd2d_IsOn(3));
   fprintf(f, "camera %d\nsoft %d\nrumble %d\nplaces %d\nmusic %d\nitems %d\nfullscreen %d\ngerman %d\nvolume %d\nsharp %d\n", p.camera, p.soft, p.rumble, p.place_sound, p.own_music, p.item_switch, p.fullscreen, p.german, p.volume, p.sharp);
   fprintf(f, "refine %d\ntv %d\nscan %d\ngrey %d\ntube %d\ntube_old %d\ntube_fine %d\n", p.refine, p.tv, p.scan, p.grey, p.tube, p.tube_old, p.tube_fine);
+  fprintf(f, "angle %d\n", kHd2dAngle_Usual + p.angle);
   for (int i = 0; i < 5; i++) fprintf(f, "tune%d %d\n", i, p.tune[i]);
   for (int i = 0; i < 12; i++) if (ControlKeyChanged(i)) fprintf(f, "key%d %d\n", i, GetControlKey(i));
   fclose(f);
@@ -264,7 +274,24 @@ extern "C" void Hd2dSettings_Draw(unsigned *pixels, int width, int height, int r
   if (!g_open || width < 256 || height < 224) return;
   auto colour = [&](unsigned r, unsigned g, unsigned b, unsigned a = 255) { return a << 24 | r << red_shift | g << 8 | b << (16 - red_shift); };
   const unsigned gold = colour(0xd8, 0xa8, 0x30), white = colour(0xf8, 0xf8, 0xf8), grey = colour(0xa8, 0xa8, 0xb8), dark = colour(0x10, 0x10, 0x18), bright = colour(0xf8, 0xe0, 0x80), bar = colour(0x40, 0x34, 0x18);
-  const int rows = g_page == 2 ? (int)kPictureRows : g_page ? 13 : (int)kRows, step = 10, w = 224, h = rows * step + 32, x0 = (width - w) / 2, y0 = (height - h) / 2;
+  if (!g_page && g_row == kAngle && g_turned && SDL_GetTicks() + 1 - g_turned < 1800) {  // only a narrow bar, or nobody sees what changes
+    const int w = 168, h = 27, x0 = (width - w) / 2, y0 = height - h - 8, most = kHd2dAngle_Most - kHd2dAngle_Least, at = kHd2dAngle_Usual + g_hd2d_prefs.angle - kHd2dAngle_Least;
+    for (int y = 0; y < h; y++)
+      for (int x = 0; x < w; x++) {
+        const bool corner = (x == 0 || x == w - 1) && (y == 0 || y == h - 1), rim = x == 0 || y == 0 || x == w - 1 || y == h - 1;
+        if (!corner) pixels[(y0 + y) * width + x0 + x] = rim ? gold : dark;
+      }
+    char value[40];
+    ValueOf(kAngle, value, sizeof(value));
+    hd2d::Text(pixels, width, x0 + 9, y0 + 5, kNames[kAngle][g_hd2d_prefs.german ? 0 : 1], white);
+    hd2d::Text(pixels, width, x0 + w - 9 - (int)strlen(value) * 6, y0 + 5, value, bright);
+    const int long_ = w - 20, knob = at * (long_ - 4) / most, usual = (kHd2dAngle_Usual - kHd2dAngle_Least) * (long_ - 4) / most;
+    for (int x = 0; x < long_; x++) for (int y = 18; y < 20; y++) pixels[(y0 + y) * width + x0 + 10 + x] = x < knob ? gold : bar;
+    for (int y = 21; y < 23; y++) for (int x = 1; x < 3; x++) pixels[(y0 + y) * width + x0 + 10 + usual + x] = grey;  // a mark below the usual one
+    for (int y = 16; y < 22; y++) for (int x = 0; x < 4; x++) pixels[(y0 + y) * width + x0 + 10 + knob + x] = bright;
+    return;
+  }
+  const int rows = g_page == 2 ? (int)kPictureRows : g_page ? 13 : (int)kRows, step = g_page ? 10 : 9, w = 224, h = rows * step + 32, x0 = (width - w) / 2, y0 = (height - h) / 2;
   for (int y = 0; y < h; y++)
     for (int x = 0; x < w; x++) {
       const bool corner = (x == 0 || x == w - 1) && (y == 0 || y == h - 1), rim = x == 0 || y == 0 || x == w - 1 || y == h - 1 || y == 14;
@@ -279,7 +306,7 @@ extern "C" void Hd2dSettings_Draw(unsigned *pixels, int width, int height, int r
     if (!g_page) ValueOf(i, value, sizeof(value));
     else if (g_page == 2) PictureValue(i, value, sizeof(value));
     else if (i < 12) KeyText(i, value, sizeof(value));
-    if (here) for (int k = -2; k < 9; k++) for (int x = 4; x < w - 4; x++) pixels[(y + k) * width + x0 + x] = bar;
+    if (here) for (int k = g_page ? -2 : -1; k < (g_page ? 9 : 8); k++) for (int x = 4; x < w - 4; x++) pixels[(y + k) * width + x0 + x] = bar;
     if (here && g_wait >= 0) snprintf(value, sizeof(value), "%s", g_taken ? T("SCHON BELEGT", "ALREADY USED") : T("TASTE DR]CKEN", "PRESS A KEY"));
     hd2d::Text(pixels, width, x0 + 10, y, (g_page == 2 ? kPictureNames[i] : g_page ? kControls[i] : kNames[i])[g_hd2d_prefs.german ? 0 : 1], here ? white : grey);
     hd2d::Text(pixels, width, x0 + w - 10 - (int)strlen(value) * 6, y, value, here ? bright : grey);

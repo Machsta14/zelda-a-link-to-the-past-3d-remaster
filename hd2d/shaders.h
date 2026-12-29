@@ -37,7 +37,7 @@ void main() {
 static const char kSceneVs[] = R"(#version 330 core
 layout(location=0) in vec3 aPos; layout(location=1) in vec2 aUv; layout(location=2) in vec3 aNormal; layout(location=3) in float aMat;
 layout(location=4) in float aLean; layout(location=5) in vec4 aLimit;
-uniform mat4 uViewProj, uLight, uView; uniform float uStretch, uLean, uSouth, uRoom, uNudge; uniform vec3 uEye, uSunDir;
+uniform mat4 uViewProj, uLight, uView; uniform float uStretch, uLean, uTall, uSouth, uRoom, uNudge; uniform vec3 uEye, uSunDir;
 uniform float uTime; uniform vec3 uLinkAt;
 flat out vec4 limit; flat out float card; out vec3 world; out vec2 uv, spot; out vec3 normal; flat out float mat; out vec4 lightPos; out float viewZ;
 void main() {
@@ -71,8 +71,10 @@ void main() {
   gl_Position = uViewProj * vec4(world, 1);
   // Cards lean back to face the camera, but keep the depth they have when
   // standing upright. So heads never sink into the wall behind them.
-  float depth = gl_Position.z / gl_Position.w;
-  float lean = max(aLean, 0.0) * uStretch, len = sqrt(1.0 + uLean * uLean);
+  float lean = max(aLean, 0.0) * uStretch;
+  // Seen from high above they are as large as before, so their depth has to be that of something higher.
+  vec4 stand = uViewProj * vec4(world.x, world.y + lean * (uTall - 1.0), world.z, 1);
+  float depth = stand.z / stand.w, len = sqrt(1.0 + uLean * uLean);
   gl_Position = uViewProj * vec4(world.x, world.y + lean * (1.12 / len - 1.0), world.z - lean * uLean * 1.12 / len, 1);
   if (aLean > 0.0) gl_Position.z = depth * gl_Position.w;
   if (aLean < -1.0) {

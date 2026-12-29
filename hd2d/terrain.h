@@ -103,6 +103,9 @@ public:
   // Then only the vertices in these ranges, first and end, have changed.
   float wall_top() const { return lid_h_; }  // height of the walls of a room
   bool Clear(const Hd2dScene &s, std::vector<std::pair<int, int>> *changed);
+  void SetLeafPitch(float pitch) { leaf_pitch_ = pitch; }
+  float leaf_pitch() const { return leaf_pitch_; }
+  bool leaves() const { return leaves_; }
   // Cells on each side of what can be lifted, cut or hammered down, 0 for everything else.
   static int LooseSize(int shape) { return shape == kSmallStoneShape || shape == kBushShape || shape == kPeg ? 2 : shape == kBigStoneShape || shape == kRockPile ? 4 : 0; }
   bool ClearRoom(const Hd2dScene &s, std::vector<std::pair<int, int>> *changed);  // the same inside
@@ -257,6 +260,9 @@ private:
   std::vector<uint8_t> forest_;   // cells of the woods at Zora's waterfall
   std::vector<Crown> crowns_;
   CrownArt crown_art_;
+  float leaf_pitch_ = 0.7156f;  // of the camera that the painted leaves face
+  bool leaves_ = false;         // there are some
+  int hut_ = -1, plank_ = -1;   // the patch that is the roof of the witch's hut, and a cell of its planks
   // A hollow log to walk through: its left column, the first row of its bark and the row of its front rim.
   struct Log { int x, top, front, plain; bool closed; };  // plain: two rows without knots, closed: the far end is round, no way through
   void FindLogs(const Hd2dScene &s);

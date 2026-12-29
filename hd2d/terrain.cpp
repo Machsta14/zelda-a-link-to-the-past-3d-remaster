@@ -273,6 +273,20 @@ void Terrain::Classify(const Hd2dScene &s) {
       const int c = top.first[k];
       if (c + 2 < n && (s.words[c] & 0x3ff) == 0x17c && (s.words[c + 1] & 0x3ff) == 0x0fe && (s.words[c + 2] & 0x3ff) == 0x17c) top.first.push_back(c + 1);
     }
+  // The hut of the witch: the game does not draw the plain red parts of its roof above Link, they would be holes.
+  hut_ = plank_ = -1;
+  for (size_t t = 0; t < tops.size() && !s.dark_world; t++) {
+    std::vector<int> &roof = tops[t].first;
+    auto has = [&](int tile) { return std::any_of(roof.begin(), roof.end(), [&](int c) { return (s.words[c] & 0x3ff) == tile; }); };
+    if (tops[t].second || !has(0x12b) || !has(0x16b) || !has(0x10e) || !has(0x152)) continue;
+    hut_ = (int)t;
+    for (size_t k = 0; k < roof.size(); k++)
+      for (int d : { -1, 1, -w_, w_ }) {
+        const int c = roof[k] + d, tile = c >= 0 && c < n ? s.words[c] & 0x3ff : 0;
+        if ((tile == 0x12d || tile == 0x13b || tile == 0x13d) && std::find(roof.begin(), roof.end(), c) == roof.end()) roof.push_back(c);
+        if (tile == 0x165 && plank_ < 0) plank_ = c;
+      }
+  }
   for (const auto &top : tops) {
     const std::vector<int> &patch = top.first;
     const bool hook = top.second;
@@ -5116,6 +5130,22 @@ void Terrain::EmitObjects() {
           tu = (yard_ % w_ + (y & 1)) * kCell, tv1 = (yard_ / w_ + 1) * kCell + 4, tv0 = tv1 - wall;
           s0.u = s1.u = tu, s2.u = s3.u = tu + kCell, s0.v = s3.v = tv0, s1.v = s2.v = tv1;
         }
+        if (hut_ >= 0 && plank_ >= 0 && patch_[i] == hut_) {  // its corners are drawn with holes. The roof juts out, the walls below it are made of planks
+          tu = plank_ % w_ * kCell + 3, tv0 = plank_ / w_ * kCell;
+          for (int half = 0; half < 2; half++)
+            for (int k = 0; k < face_count_[i]; k++) {
+              auto part = [&](float along, float u, int row) {
+                Vertex p = s0;
+                const float high = s0.y + (s3.y - s0.y) * along - 1, low = s1.y + (s2.y - s1.y) * along;
+                p.x -= side * 11, p.z += (s3.z - s0.z) * along, p.y = high + (low - high) * row / face_count_[i];
+                p.u = tu + u, p.v = tv0 + (row - k) * kCell, p.u0 = tu, p.v0 = tv0, p.u1 = tu + 4, p.v1 = tv0 + kCell;
+                return p;
+              };
+              const float from = half * 0.5f;
+              Quad(part(from, 0, k), part(from, 0, k + 1), part(from + 0.5f, 4, k + 1), part(from + 0.5f, 4, k));
+            }
+          continue;
+        }
         if (const auto plain = side_walls_.find(I(x, face_row_[i])); plain != side_walls_.end() && kind_[i] == kRoof) {
           tu = (plain->second % w_ + (y & 1)) * kCell, tv0 = plain->second / w_ * kCell, tv1 = tv0 + wall;
           s0.u = s1.u = tu, s2.u = s3.u = tu + kCell, s0.v = s3.v = tv0, s1.v = s2.v = tv1;
@@ -5299,7 +5329,7 @@ void Terrain::Build(const Hd2dScene &s) {
   w_ = s.w, h_ = s.h, x0_ = s.x0, y0_ = s.y0, dark_ = s.dark_world != 0, falls_ = s.falls;
   feet_.clear();
   const int n = w_ * h_;
-  verts_.clear(), fires_.clear();
+  verts_.clear(), fires_.clear(), leaves_ = false;
   room_ = s.indoors;
   if (room_) {
     seen_words_.assign(s.words, s.words + n), seen_attr_.assign(s.attr, s.attr + n);

@@ -343,6 +343,7 @@ static bool IsBlank(int word) {
 }
 
 float g_hd2d_dev_zoom = 1;
+int g_hd2d_dev_tick = -1;
 void Dungeon_LoadAttributeTable();
 
 typedef struct RoomData {
@@ -1893,6 +1894,7 @@ static const Hd2dScene *Capture(void) {
   else if (!unpacking || s.w == 0) CaptureMap(&s);
   g_shown = &s;
   s.story_night = sram_progress_indicator < 2;
+  s.staged = main_module_index == 20 || main_module_index == 25 || main_module_index == 26;
   s.num_parts = s.num_stones = s.num_lights = 0, s.crown.on = false;
   memset(&s.spell, 0, sizeof(s.spell)), memset(&s.weapons, 0, sizeof(s.weapons));
   FollowJump();
@@ -1989,6 +1991,7 @@ static const Hd2dScene *Capture(void) {
     s.deep_in = way == 0 ? y > 12 : way == 2 ? x > 14 : way == 3 ? x < w - 14 : false;  // into one that opens to the south one can look
   }
   s.focus_x = link_x_coord + 8, s.focus_y = link_y_coord + 24 - g_jump_lift;
+  if (getenv("NOHUD")) s.hud_on = false;  // for pictures
   if (g_hd2d_dev_zoom > 1 && s.indoors) s.view_x = s.focus_x = s.x0 + 80 * 8 - 256, s.view_y = s.focus_y = s.y0 + 80 * 8 - 270, s.hud_on = s.cover_on = s.cover_behind = s.dark = false;
   return &s;
 }
