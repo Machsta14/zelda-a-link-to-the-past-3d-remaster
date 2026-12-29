@@ -8,7 +8,7 @@ Das ist eine inoffizielle Fan-Mod auf Basis von [snesrev/zelda3](https://github.
 
 1. Das Spiel starten: auf dem Mac *Zelda 3 HD-2D*, unter Windows `zelda3.exe`, unter Linux `./zelda3` im Terminal. Beim ersten Mal warnt das System. Mac: Systemeinstellungen → Datenschutz & Sicherheit → Dennoch öffnen. Windows: Weitere Informationen → Trotzdem ausführen.
 2. Beim ersten Start die eigene Spieldatei auf das Fenster ziehen. Der Rest passiert von allein und nur einmal. Es wird nichts hochgeladen.
-3. **Esc** (oder den linken Stick drücken) öffnet die Einstellungen: 3D, Bildfilter, Effekte, Tageszeit, Kamera, Lautstärke, Klang, Tasten, Sprache.
+3. **Esc** (oder den linken Stick drücken) öffnet die Einstellungen: 3D, Bildfilter, Effekte (jeder Teil einzeln), Vollbild oder randlos (Windows, Linux), Tageszeit, Kamera, Lautstärke, Klang, Tasten, Sprache.
 
 | Taste | |
 | --- | --- |
@@ -26,6 +26,6 @@ Das ist eine inoffizielle Fan-Mod auf Basis von [snesrev/zelda3](https://github.
 
 **Eigene Musik:** MSU-1-Dateien als `msu/alttp_msu-1.pcm`, `-2.pcm` … in den Ordner legen, sie werden von allein gefunden. Fehlt ein Stück, spielt das Original. In den Einstellungen lässt sich das umschalten.
 
-**Eigene Dateien:** Spielstände (`saves`), Musik (`msu`) und `zelda3.ini` liegen neben dem Spiel, auf dem Mac unter `~/Library/Application Support/Zelda 3 HD-2D`.
+**Eigene Dateien:** Spielstände (`saves`), Musik (`msu`) und `zelda3.ini` liegen neben dem Spiel, auf dem Mac unter `~/Library/Application Support/Zelda 3 HD-2D`. Mit RecompLauncher liegen sie in `recompdata` im Ordner des Spiels: Um alte Spielstände mitzunehmen, den Ordner `saves` einmal dorthin kopieren.
 
 **Langsamer Rechner:** unter **Esc → Bildfilter** die 3D-Auflösung auf 75 % oder 50 % stellen, Röhre, TV-Signal sowie „Leuchten und Tiefe“ aus lassen. Nötig ist OpenGL 3.3.

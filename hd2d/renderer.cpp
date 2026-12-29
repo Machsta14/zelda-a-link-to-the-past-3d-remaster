@@ -1003,7 +1003,7 @@ void Renderer::GatherLamps(const Hd2dScene &s, float time, float dt) {
   int torches = 0;
   if (effects_on_ && !s.nowhere && !s.warp) {
     for (int i = 0; i < s.num_lights; i++) all.push_back({ s.lights[i], 0, 0, false });
-    for (const Terrain::Fire &f : terrain_.fires()) {
+    if (Hd2d_Shows(kHd2dFx_Lamps)) for (const Terrain::Fire &f : terrain_.fires()) {
       const float ground = terrain_.GroundAt(f.x, f.z - f.high + 10), up = f.high - ground;
       if (f.kind == Terrain::kBurns) { all.push_back({ { f.x, f.z - ground, up, 112, 1.6f, 1.0f, 0.44f, true }, 0, 0, true }); continue; }
       if (day_.evening <= 0) continue;
@@ -1059,7 +1059,7 @@ void Renderer::SetLamps(const Shader &sh) {
   float pane[12][4];
   int panes = 0;
   std::vector<std::pair<float, const Terrain::Fire *>> close;
-  if (!terrain_.indoors() && day_.evening > 0 && effects_on_)
+  if (!terrain_.indoors() && day_.evening > 0 && Hd2d_Shows(kHd2dFx_Lamps))
     for (const Terrain::Fire &f : terrain_.fires()) if (f.kind != Terrain::kBurns) close.push_back({ std::hypot(f.x - link_x_, f.z - link_z_), &f });
   std::sort(close.begin(), close.end());
   for (const auto &c : close) {
@@ -1307,7 +1307,7 @@ void Renderer::Weapons(const Hd2dScene &s, bool on, bool tick) {
   }
   for (int k = 0; k < 17; k++) {
     const auto &h = w.hits[k];
-    if (on && h.count != hit_[k]) effects_.Burst(terrain_, h.x, h.y, h.z, k == 16 ? 14 : 18, k == 16 ? 0 : 8, blade, k == 16 ? 0.7f : 0.8f);
+    if (on && h.count != hit_[k] && Hd2d_Shows(kHd2dFx_Sword)) effects_.Burst(terrain_, h.x, h.y, h.z, k == 16 ? 14 : 18, k == 16 ? 0 : 8, blade, k == 16 ? 0.7f : 0.8f);
     hit_[k] = h.count;
   }
   const float charge = on ? w.charge : 0;
@@ -1938,7 +1938,7 @@ bool Renderer::Draw(GLuint flat_tex, int flat_w, int flat_h, GLuint target, int 
   Vec3 lc = at + Vec3{ 0, 0, -50 };
   day_ = s.indoors || s.nowhere ? DayLight{ { 1, 1, 1 }, 1, { kSunDir.x, kSunDir.y, kSunDir.z }, 1, 0 } : ClockRun(dt, s.story_night);
   if (s.indoors) ClockRun(dt, s.story_night);
-  if (effects_on_ && s.mood >= kHd2dMood_Palace && s.mood <= kHd2dMood_PalaceLast) {
+  if (Hd2d_Shows(kHd2dFx_Mood) && s.mood >= kHd2dMood_Palace && s.mood <= kHd2dMood_PalaceLast) {
     const auto look = Effects::Look(s.mood - kHd2dMood_Palace);
     day_.tint[0] = look.r, day_.tint[1] = look.g, day_.tint[2] = look.b;
   }
@@ -2033,27 +2033,29 @@ bool Renderer::Draw(GLuint flat_tex, int flat_w, int flat_h, GLuint target, int 
   scene_sh_->Set("uCover", 3), scene_sh_->Set("uCoverAt", (float)s.cover_x, (float)s.cover_y);
   // Our own fog takes the place of the drawn one. Without the effects that one is back.
   const bool at_once = getenv("INSTANT") || s.white >= 1;  // nobody sees it
-  const bool own_fog = effects_on_ && (s.mood == kHd2dMood_WoodsFog || s.mood == kHd2dMood_Skull || s.mood >= kHd2dMood_GroveFog);  // in the flash of the sword it is still there
-  const bool spell = effects_on_ && (s.mood == kHd2dMood_WoodsFog || s.mood == kHd2dMood_GroveFog);
-  const float dusk = !effects_on_ ? 0 : spell ? 1.0f : s.mood == kHd2dMood_Graves ? 0.75f : s.mood == kHd2dMood_Chapel ? 0.55f : 0;
+  const bool own_fog = Hd2d_Shows(kHd2dFx_Fog) && (s.mood == kHd2dMood_WoodsFog || s.mood == kHd2dMood_Skull || s.mood >= kHd2dMood_GroveFog);  // in the flash of the sword it is still there
+  const bool moody = Hd2d_Shows(kHd2dFx_Mood);
+  const bool spell = moody && (s.mood == kHd2dMood_WoodsFog || s.mood == kHd2dMood_GroveFog);
+  const float dusk = !moody ? 0 : spell ? 1.0f : s.mood == kHd2dMood_Graves ? 0.75f : s.mood == kHd2dMood_Chapel ? 0.55f : 0;
   gloom_ = at_once ? dusk : gloom_ < dusk ? std::min(gloom_ + std::min(dt, 0.05f) * 0.8f, dusk) : std::max(gloom_ - std::min(dt, 0.05f) * 3.0f, dusk);
   scene_sh_->Set("uGloom", gloom_);
-  const float peak = !effects_on_ ? 0 : s.mood == kHd2dMood_Peak ? 1.0f : s.mood == kHd2dMood_DarkPeak ? -1.0f : 0;
+  const float peak = !moody ? 0 : s.mood == kHd2dMood_Peak ? 1.0f : s.mood == kHd2dMood_DarkPeak ? -1.0f : 0;
   peak_ = at_once || peak * peak_ < 0 || !peak ? peak : peak_ + (peak > 0 ? 1 : -1) * std::min(std::min(dt, 0.05f) * 0.8f, std::fabs(peak - peak_));
-  const float climate = !effects_on_ ? 0 : s.mood == kHd2dMood_Desert ? 1.0f : s.mood == kHd2dMood_Swamp ? -1.0f : 0;
+  const float climate = !moody ? 0 : s.mood == kHd2dMood_Desert ? 1.0f : s.mood == kHd2dMood_Swamp ? -1.0f : 0;
   air_ = at_once || climate * air_ < 0 || !climate ? climate : air_ + (climate > 0 ? 1 : -1) * std::min(std::min(dt, 0.05f) * 0.8f, std::fabs(climate - air_));
-  const float wet = effects_on_ && s.mood == kHd2dMood_Meadow ? 1.0f : 0;
+  const float wet = moody && s.mood == kHd2dMood_Meadow ? 1.0f : 0;
   meadow_ = at_once || !wet ? wet : std::min(meadow_ + std::min(dt, 0.05f) * 0.8f, wet);
   scene_sh_->Set("uMeadow", meadow_), scene_sh_->Set("uAir", air_), scene_sh_->Set("uGust", Effects::Gust(time));
-  scene_sh_->Set("uPeak", peak_), scene_sh_->Set("uFlash", peak_ < 0 ? Effects::Flash(time) * -peak_ : 0.0f);
-  const bool dark_land = effects_on_ && s.mood >= kHd2dMood_Skull && s.mood <= kHd2dMood_Dark;
+  const bool lightning = Hd2d_Shows(kHd2dFx_Weather);
+  scene_sh_->Set("uPeak", peak_), scene_sh_->Set("uFlash", peak_ < 0 && lightning ? Effects::Flash(time) * -peak_ : 0.0f);
+  const bool dark_land = moody && s.mood >= kHd2dMood_Skull && s.mood <= kHd2dMood_Dark;
   if (dark_land && realm_ != s.mood) realm_ = s.mood, realm_mix_ = 0;
   const float cast = !dark_land ? 0 : s.mood == kHd2dMood_Mire && !s.rain ? 0.45f : 1.0f;  // it clears up when the rain is over
   realm_mix_ = at_once || !dark_land ? cast : realm_mix_ < cast ? std::min(realm_mix_ + std::min(dt, 0.05f) * 0.8f, cast) : std::max(realm_mix_ - std::min(dt, 0.05f) * 0.3f, cast);
   scene_sh_->Set("uRealm", dark_land ? (float)(realm_ - kHd2dMood_Skull + 1) : 0.0f), scene_sh_->Set("uRealmMix", realm_mix_);
-  if (dark_land && s.mood == kHd2dMood_Pyramid) scene_sh_->Set("uFlash", Effects::Flash(time));
+  if (dark_land && lightning && s.mood == kHd2dMood_Pyramid) scene_sh_->Set("uFlash", Effects::Flash(time));
   scene_sh_->Set("uCoverMix", !s.cover_on || own_fog ? 0.0f : s.cover_dark ? -1.0f : s.cover_half ? 0.5f : 1.0f), scene_sh_->Set("uCoverFigures", s.cover_figures ? 1.0f : 0.0f);
-  if (!effects_on_ || terrain_.indoors()) wet_ = 0;
+  if (!Hd2d_Shows(kHd2dFx_Water) || terrain_.indoors()) wet_ = 0;
   else wet_ = !s.rain ? std::max(wet_ - std::min(dt, 0.05f) / 40, 0.0f) : at_once ? 1.0f : std::min(wet_ + std::min(dt, 0.05f) / 6, 1.0f);
   scene_sh_->Set("uWet", wet_);
   scene_sh_->Set("uRain", s.rain ? 1.0f : 0.0f);
@@ -2087,7 +2089,7 @@ bool Renderer::Draw(GLuint flat_tex, int flat_w, int flat_h, GLuint target, int 
     glBindVertexArray(spr_vao_), glDrawArrays(GL_TRIANGLES, spr_count_ - cloak_count_ - ghosts_, ghosts_ - shades_);
     glColorMaski(1, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE), glDisable(GL_BLEND), glDepthMask(GL_TRUE);
   }
-  if (effects_on_ && !s.nowhere) DrawMirror(vp, eye, fwd, time, rw, rh);
+  if (Hd2d_Shows(kHd2dFx_Water) && !s.nowhere) DrawMirror(vp, eye, fwd, time, rw, rh);
   if (s.rain) DrawRain(vp, at, time, rw, rh);
   else if (filters_ && !s.dark && !s.nowhere) DrawMotes(vp, at, time, rh);
   if (s.falls) DrawSpray(s, vp, time, rw, rh);
@@ -2259,6 +2261,7 @@ extern "C" void Hd2d_DumpGround(const Hd2dScene *s, const char *path) {
 }
 extern "C" void Hd2d_ToggleEffects(void) { hd2d::g_renderer.ToggleEffects(); }
 extern "C" bool Hd2d_IsOn(int what) { return what == 3 ? Hd2d_FpsOn() : hd2d::g_renderer.IsOn(what); }
+extern "C" bool Hd2d_Shows(int fx) { return hd2d::g_renderer.IsOn(2) && !(g_hd2d_prefs.effects_off >> fx & 1); }
 extern "C" void Hd2d_Switch(int what) {
   if (what == 0) Hd2d_Toggle(); else if (what == 1) Hd2d_ToggleFilters(); else if (what == 2) Hd2d_ToggleEffects(); else Hd2d_ToggleFps();
 }

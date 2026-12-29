@@ -147,10 +147,11 @@ public:
     if (grove_) rect_[3] = top + 490;  // no fog inside of the stump at the entrance
     middle_ = { left + 120, 0, top + 150 };
     const bool fog = mood_ == kHd2dMood_WoodsFog || mood_ == kHd2dMood_GroveFog;
+    const bool hazy = Hd2d_Shows(kHd2dFx_Fog), weather = Hd2d_Shows(kHd2dFx_Weather), animals = Hd2d_Shows(kHd2dFx_Animals), drift = Hd2d_Shows(kHd2dFx_Drift), details = Hd2d_Shows(kHd2dFx_Details);
 
     glEnable(GL_BLEND), glDepthMask(GL_FALSE), glColorMaski(1, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
     sheet_->Use(), sheet_->Set("uViewProj", vp), sheet_->Set("uTime", time), sheet_->Set("uRect", rect_), sheet_->Set("uLink", link_), sheet_->Set("uTint", tint_);
-    if (fog) {
+    if (fog && hazy) {
       const float ground = grove_ ? 0 : at.y / kStretch;
       const int layers = grove_ ? 2 : 3;
       for (int k = 0; k < layers; k++) {
@@ -163,7 +164,7 @@ public:
       sheet_->Set("uKind", 0.0f), sheet_->Set("uStrength", strength_ * (grove_ ? 0.26f : 0.36f));
       glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA), Flush(faces_);
     }
-    if (mood_ == kHd2dMood_Graves || mood_ == kHd2dMood_Chapel) {  // it lies low between the stones, in both areas alike
+    if (hazy && (mood_ == kHd2dMood_Graves || mood_ == kHd2dMood_Chapel)) {  // it lies low between the stones, in both areas alike
       const float kYard[4] = { 1726, 1112, 2560, 1476 }, ground = terrain.GroundAt(mood_ == kHd2dMood_Graves ? 2350 : 1888, mood_ == kHd2dMood_Graves ? 1384 : 1400);
       const float yard[4] = { std::max(rect_[0], kYard[0]), std::max(rect_[1], kYard[1]), std::min(rect_[2], kYard[2]), std::min(rect_[3], kYard[3]) };
       sheet_->Set("uRect", yard);
@@ -171,31 +172,31 @@ public:
       sheet_->Set("uKind", 0.0f), sheet_->Set("uStrength", strength_ * 0.27f);
       glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA), Flush(faces_), sheet_->Set("uRect", rect_);
     }
-    if (mood_ == kHd2dMood_Village) {  // the haze of a warm morning
+    if (hazy && mood_ == kHd2dMood_Village) {  // the haze of a warm morning
       const float ground = at.y / kStretch;
       Layer(ground + 20, { 0.98f, 0.93f, 0.76f }, 0.17f), Layer(ground + 38, { 0.98f, 0.95f, 0.84f }, 0.47f);
       sheet_->Set("uKind", 0.0f), sheet_->Set("uStrength", strength_ * 0.11f);
       glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA), Flush(faces_);
     }
-    if (palace >= 0) PalaceHaze(palace);
-    if (mood_ == kHd2dMood_Chapel) ChapelLight();
-    if (mood_ == kHd2dMood_Peak || mood_ == kHd2dMood_DarkPeak) {
-      sheet_->Set("uKind", 3.0f), sheet_->Set("uStrength", strength_ * 0.94f), sheet_->Set("uStorm", Flash(time));
+    if (hazy && palace >= 0) PalaceHaze(palace);
+    if (mood_ == kHd2dMood_Chapel && Hd2d_Shows(kHd2dFx_Beams)) ChapelLight();
+    if (hazy && (mood_ == kHd2dMood_Peak || mood_ == kHd2dMood_DarkPeak)) {
+      sheet_->Set("uKind", 3.0f), sheet_->Set("uStrength", strength_ * 0.94f), sheet_->Set("uStorm", weather ? Flash(time) : 0.0f);
       glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
       Clouds();
     }
-    if (mood_ == kHd2dMood_Meadow) {  // a breath of haze over the ponds
+    if (hazy && mood_ == kHd2dMood_Meadow) {  // a breath of haze over the ponds
       sheet_->Set("uKind", 4.0f), sheet_->Set("uStrength", strength_ * 0.13f);
       glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
       Mist(0);
     }
-    if (mood_ == kHd2dMood_Skull) {  // violet fog between the bones
+    if (hazy && mood_ == kHd2dMood_Skull) {  // violet fog between the bones
       const float ground = at.y / kStretch;
       Layer(ground + 6, { 0.17f, 0.085f, 0.25f }, 0.13f), Layer(ground + 14, { 0.145f, 0.075f, 0.22f }, 0.42f), Layer(ground + 26, { 0.125f, 0.065f, 0.19f }, 0.71f);
       sheet_->Set("uKind", 0.0f), sheet_->Set("uStrength", strength_ * 0.34f);
       glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA), Flush(faces_);
     }
-    if (mood_ == kHd2dMood_Outcasts) {  // stale haze
+    if (hazy && mood_ == kHd2dMood_Outcasts) {  // stale haze
       const float ground = at.y / kStretch;
       Layer(ground + 12, { 0.30f, 0.23f, 0.15f }, 0.21f), Layer(ground + 30, { 0.26f, 0.21f, 0.16f }, 0.57f);
       sheet_->Set("uKind", 0.0f), sheet_->Set("uStrength", strength_ * 0.24f);
@@ -207,7 +208,7 @@ public:
       const bool ice = mood_ == kHd2dMood_Ice;
       sheet_->Set("uKind", 4.0f), sheet_->Set("uStrength", strength_ * (ice ? 0.24f : s.rain ? 0.07f : 0.05f));
       glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-      Mist(ice ? 0.0f : 0.6f, lake_, ice);
+      if (hazy) Mist(ice ? 0.0f : 0.6f, lake_, ice);
     }
     if (mood_ == kHd2dMood_Pyramid) Beam(2048, 1660, 30, 0.9f), Beam(1960, 1900, 16, 0.35f), Beam(2136, 1900, 16, 0.35f);  // a last light on the golden land
     // The sky has opened. While the entrance appears the rain comes and goes, that is too short for the sun.
@@ -224,7 +225,7 @@ public:
     if (mood_ == kHd2dMood_Swamp) {
       sheet_->Set("uKind", 4.0f), sheet_->Set("uStrength", strength_ * 0.40f);
       glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-      Mist(0.72f);
+      if (hazy) Mist(0.72f);
       const float kStep = 170;  // a few pale beams
       for (int cy = (int)std::floor((at.z - 330) / kStep); cy <= (int)std::floor((at.z + 300) / kStep); cy++)
         for (int cx = (int)std::floor((at.x - 330) / kStep); cx <= (int)std::floor((at.x + 330) / kStep); cx++) {
@@ -249,34 +250,72 @@ public:
     glBlendFunc(GL_SRC_ALPHA, GL_ONE), Flush(faces_);
     sheet_->Set("uKind", 2.0f), Flush(spots_);
 
-    if (mood_ == kHd2dMood_WoodsFog) Wisps(24, 17);
-    if (mood_ == kHd2dMood_Graves) Wisps(15, 13);
-    if (mood_ == kHd2dMood_Village) Smoke(), Leaves(26), Butterflies(44);
-    if (mood_ == kHd2dMood_Flute) Seeds(), Birds(), Music(), Leaves(8);
-    if (mood_ == kHd2dMood_Lake) Dragonflies(16);
-    if (mood_ == kHd2dMood_Falls) Rainbows(), Dragonflies(22);
-    if (mood_ == kHd2dMood_Meadow) Seeds(), Butterflies(14);
+    if (drift) {
+      if (mood_ == kHd2dMood_WoodsFog) Wisps(24, 17);
+      if (mood_ == kHd2dMood_Graves) Wisps(15, 13);
+      if (mood_ == kHd2dMood_Village) Leaves(26);
+      if (mood_ == kHd2dMood_Flute) Seeds(), Leaves(8);
+      if (mood_ == kHd2dMood_Meadow) Seeds();
+    }
+    if (animals) {
+      if (mood_ == kHd2dMood_Village) Butterflies(44);
+      if (mood_ == kHd2dMood_Flute) Birds();
+      if (mood_ == kHd2dMood_Lake) Dragonflies(16);
+      if (mood_ == kHd2dMood_Falls) Dragonflies(22);
+      if (mood_ == kHd2dMood_Meadow) Butterflies(14);
+    }
+    if (details && mood_ == kHd2dMood_Village) Smoke();
+    if (details && mood_ == kHd2dMood_Flute) Music();
+    if (mood_ == kHd2dMood_Falls && Hd2d_Shows(kHd2dFx_Beams)) Rainbows();
     const size_t mine = solid_.size();
-    if (mood_ == kHd2dMood_Lake || mood_ == kHd2dMood_Falls) Frogs();
-    if (mood_ == kHd2dMood_Meadow) WaterLilies(), Fishes(), Frogs(), Dam(), Sparkle();
-    if (mood_ == kHd2dMood_Peak) Rocks(s), Wind(), Eagles();
-    if (mood_ == kHd2dMood_DarkPeak) Rocks(s), Vents(), Ash(), Embers(), DarkTower(), TurtleRock(s.turtle), Bolts();
-    if (mood_ == kHd2dMood_Swamp) Bubbles(), Midges(), Frogs(), Dam();
-    if (mood_ == kHd2dMood_Desert) Footprints(), Trickles(), SandWind(), DustDevil(), Tumbleweed(), Vultures(), Glitter();
-    if (mood_ == kHd2dMood_Skull) Spores(), Eyes();
-    if (mood_ == kHd2dMood_Outcasts) DarkSmoke(), Flies(), Crows(), Motes(14, 0);
-    if (mood_ == kHd2dMood_Pyramid) GoldDust(), Motes(26, 0);
-    if (mood_ == kHd2dMood_Mire) Bubbles(), Thunder(s);
-    if (mood_ == kHd2dMood_Mire && cleared_ >= 1) Midges();
-    if (mood_ == kHd2dMood_Ice) Floes(), Snow(), Frost(), Breath();
-    if (mood_ == kHd2dMood_Dark) Motes(38, 3);
-    if (palace >= 0) PalaceAir(palace), Burst();
+    // In this order they lie over each other: what belongs to the ground first.
+    if (details) {
+      if (mood_ == kHd2dMood_Meadow) WaterLilies(), Dam();
+      if (mood_ == kHd2dMood_Peak) Rocks(s);
+      if (mood_ == kHd2dMood_DarkPeak) Rocks(s), Vents(), DarkTower(), TurtleRock(s.turtle);
+      if (mood_ == kHd2dMood_Swamp) Bubbles(), Dam();
+      if (mood_ == kHd2dMood_Desert) Footprints(), Trickles();
+      if (mood_ == kHd2dMood_Outcasts) DarkSmoke();
+      if (mood_ == kHd2dMood_Mire) Bubbles();
+      if (mood_ == kHd2dMood_Ice) Floes(), Breath();
+    }
+    if (weather) {
+      if (mood_ == kHd2dMood_Peak) Wind();
+      if (mood_ == kHd2dMood_DarkPeak) Ash(), Bolts();
+      if (mood_ == kHd2dMood_Desert) SandWind(), DustDevil(), Tumbleweed();
+      if (mood_ == kHd2dMood_Mire) Thunder(s);
+      if (mood_ == kHd2dMood_Ice) Snow();
+    }
+    if (animals) {
+      if (mood_ == kHd2dMood_Lake || mood_ == kHd2dMood_Falls || mood_ == kHd2dMood_Meadow || mood_ == kHd2dMood_Swamp) Frogs();
+      if (mood_ == kHd2dMood_Meadow) Fishes();
+      if (mood_ == kHd2dMood_Peak) Eagles();
+      if (mood_ == kHd2dMood_Swamp || (mood_ == kHd2dMood_Mire && cleared_ >= 1)) Midges();
+      if (mood_ == kHd2dMood_Desert) Vultures();
+      if (mood_ == kHd2dMood_Skull) Eyes();
+      if (mood_ == kHd2dMood_Outcasts) Flies(), Crows();
+    }
+    if (drift) {
+      if (mood_ == kHd2dMood_Meadow) Sparkle();
+      if (mood_ == kHd2dMood_DarkPeak) Embers();
+      if (mood_ == kHd2dMood_Desert) Glitter();
+      if (mood_ == kHd2dMood_Skull) Spores();
+      if (mood_ == kHd2dMood_Outcasts) Motes(14, 0);
+      if (mood_ == kHd2dMood_Pyramid) GoldDust(), Motes(26, 0);
+      if (mood_ == kHd2dMood_Ice) Frost();
+      if (mood_ == kHd2dMood_Dark) Motes(38, 3);
+    }
+    if (palace >= 0) PalaceAir(palace, drift, details);
+    if (palace >= 0 && details) Burst();
     if (mine < solid_.size())  // their colours are given as one sees them
       for (size_t k = mine; k < solid_.size(); k += 9)
         for (int c = 5; c < 8; c++) solid_[k + c] = std::pow(solid_[k + c], 2.2f);
-    if (mood_ == kHd2dMood_WoodsClear) Fireflies(34), Leaves(30);
-    if (grove_) Sparks(), Fairies(), Leaves(fog ? 5 : 14), Pendants(s);
-    if (mood_ == kHd2dMood_GroveClear) Fireflies(10);
+    if (animals && mood_ == kHd2dMood_WoodsClear) Fireflies(34);
+    if (drift && mood_ == kHd2dMood_WoodsClear) Leaves(30);
+    if (grove_ && drift) Sparks(), Leaves(fog ? 5 : 14);
+    if (grove_ && animals) Fairies();
+    if (grove_) Pendants(s);
+    if (animals && mood_ == kHd2dMood_GroveClear) Fireflies(10);
     Show(vp, rw, rh);
     glColorMaski(1, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     strength_ = grown;
@@ -515,6 +554,7 @@ private:
   }
 
   void Beam(float x, float y, float half, float light, float ground = -1) {
+    if (!Hd2d_Shows(kHd2dFx_Beams)) return;
     if (Edge(x, y) < 0) return;
     const float g = ground < 0 ? terrain_->GroundAt(x, y) : ground, high = 150, deep = 0.9f * half;
     bool even = true;  // the spot of light needs flat ground

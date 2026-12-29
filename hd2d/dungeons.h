@@ -141,23 +141,23 @@
     case 13: Haze({ 0.32f, 0.07f, 0.30f }, 0.13f); break;
     }
   }
-  void PalaceAir(int palace) {
+  void PalaceAir(int palace, bool drift, bool details) {
     const Tint dust{ 0.78f, 0.72f, 0.60f }, grey{ 0.55f, 0.52f, 0.52f };
     switch (palace) {
-    case 0: Drips(16, { 0.62f, 0.78f, 0.88f }); break;
-    case 1: Floating(34, 841, 0.4f, 1.5f, dust, grey, 0.45f, false, 9); break;
-    case 2: Floating(60, 843, 0.5f, 1.5f, { 0.95f, 0.82f, 0.45f }, { 0.75f, 0.60f, 0.30f }, 0.55f, true, 9); break;
-    case 3: SandFalls(), Floating(40, 845, 0.3f, 9, { 0.90f, 0.76f, 0.46f }, dust, 0.6f, false, 7); break;
-    case 4: Floating(44, 847, 5, 0, { 0.72f, 0.25f, 1.0f }, { 0.35f, 0.30f, 1.0f }, 0.85f, true); break;
-    case 5: Drips(34, { 0.70f, 0.88f, 0.98f }); break;
-    case 6: Floating(46, 849, 3, 1, { 0.10f, 0.05f, 0.16f }, { 0.20f, 0.10f, 0.28f }, 0.85f, false, 2); break;
-    case 7: Drips(12, { 0.55f, 0.78f, 0.25f }), Floating(40, 851, 4, 1.5f, { 0.45f, 0.75f, 0.15f }, { 0.60f, 0.85f, 0.25f }, 0.55f, true, 4); break;
-    case 8: Floating(46, 853, 2.5f, 2, { 0.62f, 0.32f, 0.80f }, { 0.42f, 0.62f, 0.22f }, 0.75f, false, 2), Floating(12, 855, 3, 0, { 0.70f, 0.30f, 0.95f }, { 0.45f, 0.80f, 0.25f }, 0.7f, true); break;
-    case 9: IceGlitter(), Floating(46, 857, -5, 2, { 0.92f, 0.97f, 1.0f }, { 0.72f, 0.86f, 1.0f }, 0.8f, false, 5), LinkBreath(1); break;
-    case 10: Floating(46, 859, 1.5f, 6, { 0.85f, 0.88f, 1.0f }, { 1.0f, 0.90f, 0.60f }, 0.7f, true, 6); break;
-    case 11: Floating(56, 861, -3, 1, grey, dust, 0.5f, false, 6); break;
-    case 12: Floating(80, 863, 13, 3, { 1.0f, 0.50f, 0.10f }, { 0.95f, 0.22f, 0.05f }, 1, true), Floating(30, 865, -4, 3, { 0.16f, 0.13f, 0.13f }, { 0.30f, 0.25f, 0.24f }, 0.7f, false); break;
-    case 13: Floating(50, 867, 7, 0, { 1.0f, 0.25f, 0.70f }, { 0.50f, 0.30f, 1.0f }, 0.9f, true), MagicArcs({ 0.75f, 0.45f, 1.0f }); break;
+    case 0: if (details) Drips(16, { 0.62f, 0.78f, 0.88f }); break;
+    case 1: if (drift) Floating(34, 841, 0.4f, 1.5f, dust, grey, 0.45f, false, 9); break;
+    case 2: if (drift) Floating(60, 843, 0.5f, 1.5f, { 0.95f, 0.82f, 0.45f }, { 0.75f, 0.60f, 0.30f }, 0.55f, true, 9); break;
+    case 3: if (details) SandFalls(); if (drift) Floating(40, 845, 0.3f, 9, { 0.90f, 0.76f, 0.46f }, dust, 0.6f, false, 7); break;
+    case 4: if (drift) Floating(44, 847, 5, 0, { 0.72f, 0.25f, 1.0f }, { 0.35f, 0.30f, 1.0f }, 0.85f, true); break;
+    case 5: if (details) Drips(34, { 0.70f, 0.88f, 0.98f }); break;
+    case 6: if (drift) Floating(46, 849, 3, 1, { 0.10f, 0.05f, 0.16f }, { 0.20f, 0.10f, 0.28f }, 0.85f, false, 2); break;
+    case 7: if (details) Drips(12, { 0.55f, 0.78f, 0.25f }); if (drift) Floating(40, 851, 4, 1.5f, { 0.45f, 0.75f, 0.15f }, { 0.60f, 0.85f, 0.25f }, 0.55f, true, 4); break;
+    case 8: if (drift) Floating(46, 853, 2.5f, 2, { 0.62f, 0.32f, 0.80f }, { 0.42f, 0.62f, 0.22f }, 0.75f, false, 2); if (drift) Floating(12, 855, 3, 0, { 0.70f, 0.30f, 0.95f }, { 0.45f, 0.80f, 0.25f }, 0.7f, true); break;
+    case 9: if (drift) IceGlitter(); if (drift) Floating(46, 857, -5, 2, { 0.92f, 0.97f, 1.0f }, { 0.72f, 0.86f, 1.0f }, 0.8f, false, 5); if (details) LinkBreath(1); break;
+    case 10: if (drift) Floating(46, 859, 1.5f, 6, { 0.85f, 0.88f, 1.0f }, { 1.0f, 0.90f, 0.60f }, 0.7f, true, 6); break;
+    case 11: if (drift) Floating(56, 861, -3, 1, grey, dust, 0.5f, false, 6); break;
+    case 12: if (drift) Floating(80, 863, 13, 3, { 1.0f, 0.50f, 0.10f }, { 0.95f, 0.22f, 0.05f }, 1, true); if (drift) Floating(30, 865, -4, 3, { 0.16f, 0.13f, 0.13f }, { 0.30f, 0.25f, 0.24f }, 0.7f, false); break;
+    case 13: if (drift) Floating(50, 867, 7, 0, { 1.0f, 0.25f, 0.70f }, { 0.50f, 0.30f, 1.0f }, 0.9f, true); if (details) MagicArcs({ 0.75f, 0.45f, 1.0f }); break;
     }
   }
   // The end of a boss: sparks fly in all directions, and golden light rises for a moment.

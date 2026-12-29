@@ -48,6 +48,7 @@ static void HandleGamepadInput(int button, bool pressed);
 static void HandleGamepadAxisInput(int gamepad_id, int axis, int value);
 static void OpenOneGamepad(int i);
 static void HandleVolumeAdjustment(int volume_adjustment);
+static bool AssetsFit(void);
 static void LoadAssets();
 static void SwitchDirectory();
 
@@ -62,6 +63,8 @@ enum {
 static const char kWindowTitle[] = "The Legend of Zelda: A Link to the Past";
 static uint32 g_win_flags = SDL_WINDOW_RESIZABLE;
 static SDL_Window *g_window;
+static int g_screen;  // 0 a window, 1 full screen, 2 a window without a frame that covers the screen
+static SDL_Rect g_window_was;
 
 static uint8 g_paused, g_turbo, g_replay_turbo = true, g_cursor = true;
 static uint8 g_current_window_scale;
@@ -85,7 +88,7 @@ void NORETURN Die(const char *error) {
 }
 
 void ChangeWindowScale(int scale_step) {
-  if ((SDL_GetWindowFlags(g_window) & (SDL_WINDOW_FULLSCREEN_DESKTOP | SDL_WINDOW_FULLSCREEN | SDL_WINDOW_MINIMIZED | SDL_WINDOW_MAXIMIZED)) != 0)
+  if (g_screen == 2 || (SDL_GetWindowFlags(g_window) & (SDL_WINDOW_FULLSCREEN_DESKTOP | SDL_WINDOW_FULLSCREEN | SDL_WINDOW_MINIMIZED | SDL_WINDOW_MAXIMIZED)) != 0)
     return;
   int screen = SDL_GetWindowDisplayIndex(g_window);
   if (screen < 0) screen = 0;
@@ -124,10 +127,45 @@ void ChangeWindowScale(int scale_step) {
   }
 }
 
+// Some features of screens and other programs only work with 2: there the graphics driver never takes the screen for itself.
+static void SetScreen(int to) {
+  if (to == g_screen) return;
+  if (g_screen == 1) {
+    g_win_flags &= ~SDL_WINDOW_FULLSCREEN_DESKTOP;
+    SDL_SetWindowFullscreen(g_window, 0);
+  } else if (g_screen == 2) {
+    SDL_SetWindowBordered(g_window, (g_win_flags & SDL_WINDOW_BORDERLESS) == 0);
+    SDL_SetWindowResizable(g_window, true);
+    SDL_SetWindowSize(g_window, g_window_was.w, g_window_was.h);
+    SDL_SetWindowPosition(g_window, g_window_was.x, g_window_was.y);
+  }
+  if (to == 1) {
+    g_win_flags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
+    SDL_SetWindowFullscreen(g_window, SDL_WINDOW_FULLSCREEN_DESKTOP);
+  } else if (to == 2) {
+    const int screen = SDL_GetWindowDisplayIndex(g_window);
+    SDL_Rect r;
+    SDL_RestoreWindow(g_window);  // a maximized one does not change its size
+    SDL_GetWindowPosition(g_window, &g_window_was.x, &g_window_was.y);
+    SDL_GetWindowSize(g_window, &g_window_was.w, &g_window_was.h);
+    if (SDL_GetDisplayBounds(screen < 0 ? 0 : screen, &r) != 0) { g_screen = g_hd2d_prefs.fullscreen = 0; return; }
+#ifdef _WIN32
+    r.h++;  // drivers treat a window of exactly this size as full screen
+#endif
+    SDL_SetWindowResizable(g_window, false);
+    SDL_SetWindowBordered(g_window, false);
+    SDL_SetWindowPosition(g_window, r.x, r.y);
+    SDL_SetWindowSize(g_window, r.w, r.h);
+  }
+  g_screen = to;
+  g_cursor = !to;
+  SDL_ShowCursor(g_cursor);
+}
+
 #define RESIZE_BORDER 20
 static SDL_HitTestResult HitTestCallback(SDL_Window *win, const SDL_Point *pt, void *data) {
   uint32 flags = SDL_GetWindowFlags(win);
-  if ((flags & SDL_WINDOW_FULLSCREEN_DESKTOP) != 0 || (flags & SDL_WINDOW_FULLSCREEN) != 0)
+  if (g_screen == 2 || (flags & SDL_WINDOW_FULLSCREEN_DESKTOP) != 0 || (flags & SDL_WINDOW_FULLSCREEN) != 0)
     return SDL_HITTEST_NORMAL;
 
   if ((SDL_GetModState() & KMOD_CTRL) != 0)
@@ -298,6 +336,7 @@ int main(int argc, char** argv) {
   ParseConfigFile(config_file);
   if (argc >= 1 && strcmp(argv[0], "--hd2d-dev") == 0) SDL_setenv("HD2D_DEV", "1", 1);
   Hd2dSettings_Load();
+  if (argc >= 1 && strcmp(argv[0], "--prepare") == 0) return Hd2dFirstStart_Silent(argc - 1, argv + 1, AssetsFit());
   if (Hd2dFirstStart_Needed() && !Hd2dFirstStart()) return 1;
   LoadAssets();
   LoadLinkGraphics();
@@ -339,9 +378,10 @@ int main(int argc, char** argv) {
     argc -= 2, argv += 2;
   }
 
-  if (g_hd2d_prefs.fullscreen && g_config.fullscreen != 2)
+  if (g_hd2d_prefs.fullscreen == 1) g_screen = 1;
+  if (g_hd2d_prefs.fullscreen == 1 && g_config.fullscreen != 2)
     g_win_flags ^= SDL_WINDOW_FULLSCREEN_DESKTOP;
-  else if (g_hd2d_prefs.fullscreen)
+  else if (g_hd2d_prefs.fullscreen == 1)
     g_win_flags ^= SDL_WINDOW_FULLSCREEN;
 
   // Window scale (1=100%, 2=200%, 3=300%, etc.)
@@ -384,6 +424,7 @@ int main(int argc, char** argv) {
   }
   g_window = window;
   SDL_SetWindowHitTest(window, HitTestCallback, NULL);
+  SetScreen(g_hd2d_prefs.fullscreen);
 
   if (!g_renderer_funcs.Initialize(window))
     return 1;
@@ -464,7 +505,7 @@ int main(int argc, char** argv) {
         break;
       case SDL_MOUSEBUTTONDOWN:
         if (event.button.button == SDL_BUTTON_LEFT && event.button.state == SDL_PRESSED && event.button.clicks == 2) {
-          if ((g_win_flags & SDL_WINDOW_FULLSCREEN_DESKTOP) == 0 && (g_win_flags & SDL_WINDOW_FULLSCREEN) == 0 && SDL_GetModState() & KMOD_SHIFT) {
+          if (g_screen == 0 && (g_win_flags & SDL_WINDOW_FULLSCREEN_DESKTOP) == 0 && (g_win_flags & SDL_WINDOW_FULLSCREEN) == 0 && SDL_GetModState() & KMOD_SHIFT) {
             g_win_flags ^= SDL_WINDOW_BORDERLESS;
             SDL_SetWindowBordered(g_window, (g_win_flags & SDL_WINDOW_BORDERLESS) == 0);
           }
@@ -688,13 +729,12 @@ static void HandleCommand_Locked(uint32 j, bool pressed) {
     case kKeys_ClearKeyLog: PatchCommand('k'); break;
     case kKeys_StopReplay: PatchCommand('l'); break;
     case kKeys_Settings: Hd2dSettings_Ask(); break;
-    case kKeys_Fullscreen:
-      g_hd2d_prefs.fullscreen = (g_win_flags & SDL_WINDOW_FULLSCREEN_DESKTOP) == 0;
-      g_win_flags ^= SDL_WINDOW_FULLSCREEN_DESKTOP;
-      SDL_SetWindowFullscreen(g_window, g_win_flags & SDL_WINDOW_FULLSCREEN_DESKTOP);
-      g_cursor = !g_cursor;
-      SDL_ShowCursor(g_cursor);
+    case kKeys_Fullscreen: {  // back to the one of both that was used last
+      static int last = 1;
+      if (g_screen) last = g_screen;
+      SetScreen(g_hd2d_prefs.fullscreen = g_screen ? 0 : last);
       break;
+    }
     case kKeys_Reset:
       ZeldaReset(true);
       break;
@@ -732,8 +772,7 @@ static void SettingsKey(int key, int cmd) {
   SDL_LockMutex(g_audio_mutex);
   Hd2dSettings_Key(key, cmd);
   SDL_UnlockMutex(g_audio_mutex);
-  if (g_hd2d_prefs.fullscreen != ((g_win_flags & SDL_WINDOW_FULLSCREEN_DESKTOP) != 0))
-    HandleCommand(kKeys_Fullscreen, true);
+  SetScreen(g_hd2d_prefs.fullscreen);
 }
 
 static void HandleInput(int keyCode, int keyMod, bool pressed) {
@@ -904,6 +943,16 @@ static void LoadLinkGraphics() {
 const uint8 *g_asset_ptrs[kNumberOfAssets];
 uint32 g_asset_sizes[kNumberOfAssets];
 
+// Has it been made for this version of the game?
+static bool AssetsFit(void) {
+  static const char kSig[] = { kAssets_Sig };
+  char head[sizeof(kSig)];
+  FILE *f = fopen("zelda3_assets.dat", "rb");
+  const bool fits = f && fread(head, 1, sizeof(head), f) == sizeof(head) && !memcmp(head, kSig, sizeof(kSig));
+  if (f) fclose(f);
+  return fits;
+}
+
 static void LoadAssets() {
   size_t length = 0;
   uint8 *data = ReadWholeFile("zelda3_assets.dat", &length);
@@ -947,25 +996,44 @@ static void LoadAssets() {
   }
 }
 
+// Everything the player has lies in this folder. The first time it gets the zelda3.ini that came with the program.
+static bool UseFolder(const char *home, const char *inside) {
+  char buf[4096];
+  if (chdir(home) != 0) return false;
+#if defined(_WIN32)
+  _mkdir("saves"), _mkdir("msu");
+#else
+  mkdir("saves", 0755), mkdir("msu", 0755);
+#endif
+  FILE *to = fopen("zelda3.ini", "rb");
+  if (!to) {
+    snprintf(buf, sizeof(buf), "%szelda3.ini", inside);
+    FILE *from = fopen(buf, "rb");
+    if (from && (to = fopen("zelda3.ini", "wb")) != NULL)
+      for (size_t n; (n = fread(buf, 1, sizeof(buf), from)) != 0;) fwrite(buf, 1, n, to);
+    if (from) fclose(from);
+  }
+  if (to) fclose(to);
+  return true;
+}
+
 // Go some steps up and find zelda3.ini
 static void SwitchDirectory() {
   char buf[4096];
+  const char *data = getenv("RECOMPLAUNCHER_DATA");  // started by RecompLauncher, which looks after this folder
+  if (data && *data) {
+    char *beside = SDL_GetBasePath();
+    const bool good = beside && UseFolder(data, beside);
+    SDL_free(beside);
+    if (good) return;
+    fprintf(stderr, "Cannot use %s\n", data);
+  }
 #ifdef __APPLE__
   // An app must not write into itself. Its files lie in the user's Library.
   char *inside = SDL_GetBasePath();
   if (inside && strstr(inside, ".app/Contents/")) {
     char *home = SDL_GetPrefPath("", "Zelda 3 HD-2D");
-    if (home && chdir(home) == 0) {
-      mkdir("saves", 0755), mkdir("msu", 0755);
-      FILE *to = fopen("zelda3.ini", "rb");
-      if (!to) {
-        snprintf(buf, sizeof(buf), "%szelda3.ini", inside);
-        FILE *from = fopen(buf, "rb");
-        if (from && (to = fopen("zelda3.ini", "wb")) != NULL)
-          for (size_t n; (n = fread(buf, 1, sizeof(buf), from)) != 0;) fwrite(buf, 1, n, to);
-        if (from) fclose(from);
-      }
-      if (to) fclose(to);
+    if (home && UseFolder(home, inside)) {
       SDL_free(home), SDL_free(inside);
       return;
     }

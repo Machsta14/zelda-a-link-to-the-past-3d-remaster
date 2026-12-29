@@ -175,8 +175,8 @@ The filters are off by default. The "Before" pictures are the original 2D view w
    | System | Package | Start |
    | --- | --- | --- |
    | **Windows** | `Windows-x86_64.zip` | `zelda3.exe` |
-   | **Mac**, M1 or later | `macOS-AppleSilicon.zip` | *Zelda 3 HD-2D* |
-   | **Mac** with Intel | `macOS-Intel.zip` | *Zelda 3 HD-2D* |
+   | **Mac**, M1 or later | `macOS-arm64.zip` | *Zelda 3 HD-2D* |
+   | **Mac** with Intel | `macOS-x86_64.zip` | *Zelda 3 HD-2D* |
    | **Linux** | `Linux-x86_64.tar.gz` | `./zelda3` in a terminal |
 
    The programs are not signed, so your system warns you the first time. On Windows choose **More info → Run anyway**. On a Mac open **System Settings → Privacy & Security** and choose **Open Anyway**.
@@ -235,14 +235,14 @@ Choose with up and down, change with left and right or **Enter**, go back with *
 | **3D view** | on | The 3D world. Off shows the original 2D picture. Same as **H** |
 | **Camera angle** | 41 degrees | How steeply the camera looks down: 30 (low, you see far ahead) to 55 (almost from above, like the original). The picture follows while you change it, Enter goes back to 41 |
 | **Glow and depth** | off | Bright things glow, and what is near or far away gets a little blurry. Same as **M** |
-| **Effects** | on | Fog, weather and light moods, reflections in water and puddles, sparks, small animals and the special look of spells and weapons. Same as **E** |
+| **Effects...** | on | Opens the [effects](#effects), where each part can be turned on and off. Left and right switch all of them at once, same as **E** |
 | **Day and night** | on | The light outside changes with the time. Off means it is always day |
 | **Time of day** | 10:00 | Moves the clock by one hour. A whole day takes one hour of play |
 | **Boss camera** | on | The camera moves closer to a boss, and strong hits shake the picture |
 | **Soft camera** | on | The camera follows Link with a slight delay instead of sticking to him |
 | **Picture filters...** | | Opens the [picture filters](#picture-filters) |
 | **Show frame rate** | off | Frames per second in the corner. Same as **F** |
-| **Full screen** | off | Same as **Alt+Enter** |
+| **Full screen** | off | Same as **Alt+Enter**. On Windows and Linux there is also *Borderless*: an ordinary window without a frame that covers the screen, for monitor features and programs that do not work with full screen |
 | **Volume** | 100% | **Enter** mutes the sound and turns it back on |
 | **Sound of the place** | on | Wind, water, birds and crickets outside, echo in caves and dungeons |
 | **Own music** | on | Plays [your own tracks](#your-own-music) instead of the original music. Shows *No files* if there are none |
@@ -251,7 +251,26 @@ Choose with up and down, change with left and right or **Enter**, go back with *
 | **Language of the game** | English | Every [language you have added](#other-languages). Applies from the next text on |
 | **Language of this menu** | your system | English or German |
 | **Keys...** | | Gives every button of the game a new key. **Enter**, then press the key. Keys that are already taken are refused |
-| **Reset everything** | | Back to the defaults, including keys and picture filters. Language and full screen stay as they are |
+| **Reset everything** | | Back to the defaults, including keys, effects and picture filters. Language and full screen stay as they are |
+
+## Effects
+
+Under **Esc → Effects**. The menu shrinks to a small bar, so you see right away what changes.
+
+| Part | What it does |
+| --- | --- |
+| **Lights and fire** | Torches, lanterns, lit windows, glowing enemies |
+| **Mood of the light** | The special colors of each place, and shadows of clouds |
+| **Beams of light** | Sun between the trees, the lit chapel, rainbows |
+| **Fog and clouds** | Fog, haze and the clouds below the mountain. Without it the fog of the original is back |
+| **Weather and wind** | Snow, ash, sandstorm, wind, lightning. The rain is part of the game and stays |
+| **Reflections and puddles** | Reflections in the water, and puddles after the rain |
+| **Animals** | Birds, butterflies, frogs, fish, dragonflies, fireflies, fairies |
+| **Leaves and sparks** | Leaves, seeds, dust, spores, glitter |
+| **Smoke and small things** | Smoke from chimneys, bubbles, water lilies, footprints, dripping water |
+| **Sword** | The trail of the blade, charging, spin attack, sword beam and hits |
+| **Other weapons** | Bombs, rods, arrows, hammer, and what enemies shoot |
+| **Great spells** | The light, sparks and smoke of Bombos, Ether and Quake |
 
 ## Picture filters
 
@@ -309,6 +328,17 @@ Put MSU-1 tracks into the `msu` folder (see [where your files are](#where-your-f
 Saved games are in `saves`, your own music goes into `msu`, and `zelda3.ini` has more options. On Windows and Linux they are next to the game. On a Mac they are in `~/Library/Application Support/Zelda 3 HD-2D`: in the Finder choose **Go → Go to Folder** and paste that.
 
 To update, unpack the new package and copy `saves`, `msu`, `zelda3_assets.dat` and any `zelda3_language_….dat` over from the old folder. On a Mac just replace the app.
+
+### With RecompLauncher
+
+[RecompLauncher](https://recomplauncher.com) keeps everything of the game in one folder of its own, `recompdata`, inside the folder where it installed the game. It does not find the saved games you already have, so bring them over once:
+
+1. Install the game in the launcher and let it set the game up. Close the game if it is running.
+2. In the launcher choose **Open Music Folder** and go one folder up. You are in `recompdata` now.
+3. Copy your old `saves` folder into it and replace the one that is there. It holds your saved games, your snapshots and your settings. The old one is next to `zelda3.exe` or `zelda3`, on a Mac in `~/Library/Application Support/Zelda 3 HD-2D`.
+4. If you use them, copy `msu`, `zelda3.ini` and any `zelda3_language_….dat` as well.
+
+If you have already saved something in the launcher, keep a copy of its `saves` folder first, because this replaces it. From then on both are separate: what you play in the launcher does not appear in the game started without it, and the other way round. Without the launcher nothing changes, your files stay where they are.
 
 ## If something goes wrong
 

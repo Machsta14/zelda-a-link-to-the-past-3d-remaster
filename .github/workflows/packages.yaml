@@ -57,6 +57,21 @@ jobs:
         "$prepare" ../zero.sfc >../prepare.log 2>&1 || true
         tail -3 ../prepare.log
         ! grep -E "ModuleNotFound|ImportError" ../prepare.log
+    - name: Can a launcher set it up?
+      run: |
+        cd release/Zelda3-HD2D-*/
+        game=./zelda3
+        [ -d *.app ] && game="Zelda 3 HD-2D.app/Contents/MacOS/zelda3"
+        test -f recomplauncher.json
+        mkdir -p "../Test Müller"
+        at=$(cd "../Test Müller" && pwd)
+        [ "$RUNNER_OS" = Windows ] && at=$(cygpath -m "$at")
+        head -c 1048576 /dev/zero >"$at/zero.sfc"
+        export RECOMPLAUNCHER_DATA="$at"
+        "$game" --prepare "--game=$at/zero.sfc" "--language=" >../launcher.log && exit 1
+        cat ../launcher.log
+        grep "^wrong-input game This is not the USA version" ../launcher.log
+        ls -l "$at/zelda3.ini" "$at/saves" "$at/msu"
     - uses: actions/upload-artifact@v7
       with:
         name: ${{ matrix.name }}

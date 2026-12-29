@@ -989,6 +989,7 @@ static void LightOfSprite(Hd2dScene *s, int k) {
 }
 
 static void SpriteLight(Hd2dScene *s, int k, bool here) {
+  if (!Hd2d_Shows(kHd2dFx_Lamps)) return;
   const int first = s->num_lights;
   LightOfSprite(s, k);
   for (int i = first; i < s->num_lights; i++) s->lights[i].below = here && player_is_indoors && sprite_floor[k];
@@ -1003,7 +1004,7 @@ static void AddFoes(Hd2dScene *s) {
   for (int k = 0; k < 16; k++) {
     int kind = kHd2dFoe_None;
     uint32 colour = 0xff7058;
-    if (sprite_state[k] == 9) switch (sprite_type[k]) {
+    if (sprite_state[k] == 9 && Hd2d_Shows(kHd2dFx_Weapons)) switch (sprite_type[k]) {
     case 0x55: if (sprite_E[k]) kind = kHd2dFoe_Fire; break;
     case 0x70: case 0x87: kind = kHd2dFoe_Fire; break;
     case 0x61: if (sprite_C[k] == 1) kind = kHd2dFoe_Magic; break;
@@ -1026,7 +1027,7 @@ static void AddFoes(Hd2dScene *s) {
     if (now > old[k] + (k < 16 ? 8 : 0) && submodule_index == 0) count[k]++, begun[k] = frame_counter;
     old[k] = now, w->hits[k].count = count[k];
     const int past = (uint8)(frame_counter - begun[k]);
-    if (count[k] && past < 9 && now) AddLight(s, w->hits[k].x, w->hits[k].y, w->hits[k].z, k == 16 ? 80 : 100, k == 16 ? 0xffe0a0 : w->colour, (k == 16 ? 1.6f : 2.0f) * (1 - past / 9.0f), false);
+    if (count[k] && past < 9 && now && Hd2d_Shows(kHd2dFx_Sword)) AddLight(s, w->hits[k].x, w->hits[k].y, w->hits[k].z, k == 16 ? 80 : 100, k == 16 ? 0xffe0a0 : w->colour, (k == 16 ? 1.6f : 2.0f) * (1 - past / 9.0f), false);
   }
 }
 
@@ -1073,16 +1074,19 @@ static int AddWeapons(Hd2dScene *s) {
       }
       break;
     }
+    const bool sword = kind == kHd2dShot_Beam || kind == kHd2dShot_BeamHit || kind == kHd2dShot_Clink || kind == kHd2dShot_Spin;
+    if (!Hd2d_Shows(sword ? kHd2dFx_Sword : kHd2dFx_Weapons)) kind = kHd2dShot_None;
     w->shots[k].kind = kind, w->shots[k].x = x, w->shots[k].y = y, w->shots[k].z = z;
   }
-  if (button_b_frames == 9 && link_spin_attack_step_counter > 4 && link_sword_type >= 1 && link_sword_type <= 4) {
+  const bool sword = Hd2d_Shows(kHd2dFx_Sword);
+  if (sword && button_b_frames == 9 && link_spin_attack_step_counter > 4 && link_sword_type >= 1 && link_sword_type <= 4) {
     static const int8 kTipX[4] = { 8, 8, -9, 24 }, kTipY[4] = { 2, 35, 22, 22 };
     const int d = link_direction_facing >> 1 & 3;
     w->charge = IntMin(link_spin_attack_step_counter, 48) / 48.0f;
     w->x = link_x_coord + kTipX[d], w->y = link_y_coord + kTipY[d], w->z = 9;
   }
   // The blade itself, while Link strikes.
-  if (button_b_frames >= 1 && button_b_frames < 9 && link_sword_type >= 1 && link_sword_type <= 4 && player_oam_x_offset != 0x80) {
+  if (sword && button_b_frames >= 1 && button_b_frames < 9 && link_sword_type >= 1 && link_sword_type <= 4 && player_oam_x_offset != 0x80) {
     // Its very tip in each step of the blow, measured in the picture of the game. y is a row of the picture, not of the ground.
     static const int8 kTip[2][4][8][2] = {{  // the first sword is shorter
       { { 22, 6 }, { 17, -1 }, { 13, -5 }, { 9, -9 }, { 2, -12 }, { -4, -7 }, { -9, 1 }, { -10, 8 } },
@@ -1145,7 +1149,7 @@ static int AddWeapons(Hd2dScene *s) {
 // The strongest two lights of enemies near Link throw real shadows, too, where his own weapons leave room.
 static void AddFoeKeys(Hd2dScene *s) {
   static int held[2];
-  if (s->spell.kind) { held[0] = held[1] = 0; return; }
+  if (s->spell.kind || !Hd2d_Shows(kHd2dFx_Lamps)) { held[0] = held[1] = 0; return; }
   float worth[kHd2dMaxLights];
   for (int i = 0; i < s->num_lights; i++) {
     const Hd2dLight *l = &s->lights[i];
@@ -1169,7 +1173,7 @@ static void AddFoeKeys(Hd2dScene *s) {
 static void AddPendants(Hd2dScene *s) {
   static const uint32 kColour[3] = { 0xff3028, 0x3868ff, 0x30ff50 };
   memset(s->pendants, 0, sizeof(s->pendants));
-  if (!s->grove) return;
+  if (!s->grove || !Hd2d_Shows(kHd2dFx_Magic)) return;
   for (int k = 0; k < 16; k++) {
     if (sprite_state[k] != 9 || sprite_type[k] != 0x62 || sprite_subtype2[k] != 3) continue;
     const int i = (int8)sprite_x_vel[k] < 0 ? 0 : (int8)sprite_x_vel[k] > 0 ? 1 : 2, left = sprite_delay_main[k];
@@ -1185,12 +1189,14 @@ static void AddLights(Hd2dScene *s) {
   const int lit = AddWeapons(s);
   AddFoes(s);
   AddPendants(s);
-  if (g_hd2d_drama.dying > 0) AddLight(s, g_hd2d_drama.x, g_hd2d_drama.y + 8, 16, 210, kLight_Blast, g_hd2d_drama.dying * (1.0f + 0.5f * sinf(frame_counter * 0.7f)), true);
+  const bool lamps = Hd2d_Shows(kHd2dFx_Lamps);
+  if (g_hd2d_drama.dying > 0 && lamps) AddLight(s, g_hd2d_drama.x, g_hd2d_drama.y + 8, 16, 210, kLight_Blast, g_hd2d_drama.dying * (1.0f + 0.5f * sinf(frame_counter * 0.7f)), true);
   static const uint8 kBlast[11] = { 0, 70, 100, 100, 95, 85, 72, 58, 44, 28, 12 };  // how strong a bomb shines, step by step
   for (int k = 0; k < 10; k++) {
     const float x = (int16)Ancilla_GetX(k) + 8, y = (int16)Ancilla_GetY(k) + 12, z = (ancilla_z[k] < 0x80 ? ancilla_z[k] : 0) + 8;
     const int step = ancilla_item_to_link[k];
-    if (lit >> k & 1) continue;
+    const int type = ancilla_type[k];  // the lamp and the fires of the story are no weapons
+    if (lit >> k & 1 || !Hd2d_Shows(type == 0x0c ? kHd2dFx_Sword : type == 0x2f || type == 0x32 || type == 0x34 ? kHd2dFx_Lamps : kHd2dFx_Weapons)) continue;
     switch (ancilla_type[k]) {
     case 0x01: AddLight(s, x, y, z, 60, kLight_Red, 0.8f, true); break;
     case 0x02: AddLight(s, x - 2, y - 2, z, 92, kLight_Fire, 1.4f, true); break;
@@ -1212,7 +1218,7 @@ static void AddLights(Hd2dScene *s) {
       break;
     }
   }
-  for (int k = 0; k < 30; k++) {
+  for (int k = 0; k < 30 && lamps; k++) {
     const int t = garnish_type[k];
     const bool ray = (t == 4 || t == 0x0f || t == 2) && k % 5 == 0;  // each ray leaves many of them
     if (t != 1 && t != 9 && t != 0x0c && t != 0x0e && t != 0x10 && t != 0x11 && !ray) continue;
@@ -1496,9 +1502,9 @@ static void AddShades(Hd2dScene *s) {
   static uint8 last;
   static int place;
   const int here = player_is_indoors ? 0x10000 | RoomHere() : overworld_area_index;
-  if ((main_module_index != 7 && main_module_index != 9 && main_module_index != 11) || submodule_index || here != place || !Hd2d_IsOn(2)) {
+  if ((main_module_index != 7 && main_module_index != 9 && main_module_index != 11) || submodule_index || here != place || !Hd2d_Shows(kHd2dFx_Weapons)) {
     memset(g_shades, 0, sizeof(g_shades)), place = here;
-    if (submodule_index || !Hd2d_IsOn(2)) return;
+    if (submodule_index || !Hd2d_Shows(kHd2dFx_Weapons)) return;
   }
   if (last != frame_counter) {
     last = frame_counter;
@@ -1997,7 +2003,12 @@ static const Hd2dScene *Capture(void) {
   s.cover_x = (int16)(cover->hScroll - ppu->bgLayer[1].hScroll), s.cover_y = (int16)(cover->vScroll - ppu->bgLayer[1].vScroll);
   AddShell(&s);
   AddCrystal(&s);
-  if (!s.warp) AddBombos(&s), AddSpellLights(&s), AddLights(&s);
+  if (!s.warp) {
+    const int before = s.num_lights;
+    AddBombos(&s), AddSpellLights(&s);
+    if (!Hd2d_Shows(kHd2dFx_Magic)) memset(&s.spell, 0, sizeof(s.spell)), s.num_lights = before;  // only the drawings of the game are left
+    AddLights(&s);
+  }
   s.floor_moves = player_is_indoors && dung_hdr_collision_2 == 2 && FindFloor(&s);
   s.floor_x = (int16)dung_floor_x_offs, s.floor_y = (int16)dung_floor_y_offs;
   s.rain = s.cover_on && !player_is_indoors && BYTE(overlay_index) == 0x9f;

@@ -7,7 +7,8 @@ extern "C" {
 typedef struct Hd2dPrefs {
   int camera;       // closer to a boss, shaking
   int soft;         // the camera follows a little later
-  int rumble, place_sound, own_music, item_switch, fullscreen;
+  int rumble, place_sound, own_music, item_switch;
+  int fullscreen;   // 1 full screen, 2 a window without a frame as large as the screen
   int volume;       // 0 to 128
   int german;
   int sharp;        // of the 3D picture in percent, less is faster
@@ -22,6 +23,7 @@ typedef struct Hd2dPrefs {
   int tube_fine;    // with it: weaker spots and lines
   int angle;        // of the camera, in degrees more than the usual 41
   int game_language;  // see language.h, -1: nothing chosen yet
+  int effects_off;  // a bit for each part of the effects, see hd2d.h
 } Hd2dPrefs;
 enum { kHd2dAngle_Usual = 41, kHd2dAngle_Least = 30, kHd2dAngle_Most = 55 };
 extern Hd2dPrefs g_hd2d_prefs;

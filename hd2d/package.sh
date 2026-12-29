@@ -10,11 +10,11 @@ sum=5f5993c530f084535c65a6879e9b26ad441169b3e25d789d83287040a9ca5165
 cpu=$(uname -m)
 exe=
 case "$(uname -s)" in
-  Darwin) system=macOS; [ "$cpu" = arm64 ] && cpu=AppleSilicon || cpu=Intel; export MACOSX_DEPLOYMENT_TARGET=11.0;;
+  Darwin) system=macOS; [ "$cpu" = arm64 ] && cpu=arm64 || cpu=x86_64; export MACOSX_DEPLOYMENT_TARGET=11.0;;
   Linux) system=Linux;;
   *) system=Windows; exe=.exe;;
 esac
-name="Zelda3-HD2D-$system-$cpu"
+name="Zelda3-HD2D-$system-$cpu"  # launchers find the right one by these words
 work=$PWD/release/work
 out=$PWD/release/$name
 [ -e "$out" ] && { echo "$out exists already. Move it away first."; exit 1; }
@@ -97,6 +97,7 @@ cp zelda3.ini "$files/"
 sed -e '/^## Before and after/,/^<\/details>/d' -e '/#before-and-after/d' -e '/<img src="docs/d' README.md >"$out/README.md"  # without the pictures of the game
 cp hd2d/README.md "$out/LIESMICH.md"  # the short German guide
 cp LICENSE.txt "$out/"
+cp recomplauncher.json "$out/"  # how RecompLauncher sets the game up and starts it
 cp "$work/SDL2-$sdl/LICENSE.txt" "$out/LICENSE-SDL.txt"
 
 bad=$(find "$out" -type f \( -iname '*.sfc' -o -iname '*.smc' -o -name 'zelda3_assets*' -o -name 'zelda3_language*' -o -name '*.sav' -o -name '*.bps' -o -name '*.ppm' -o -name '*.pcm' -o -name '*.brr' -o -name '*.spc' -o -name '*.yaml' \))

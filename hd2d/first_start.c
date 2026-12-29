@@ -168,6 +168,47 @@ static int Make(void *path) {
   return 0;
 }
 
+int Hd2dFirstStart_Silent(int argc, char **argv, bool ready) {
+  const char *game = NULL, *other = NULL;
+  char file[64];
+  int language = 0;
+  for (int i = 0; i < argc; i++) {
+    if (!strncmp(argv[i], "--game=", 7)) game = argv[i] + 7;
+    else if (!strncmp(argv[i], "--language=", 11)) other = argv[i] + 11;
+    else { printf("Unknown: %s\n", argv[i]); return 2; }
+  }
+  if (game && *game) {
+    const int what = Hd2dLanguage_OfRom(game);
+    if (what != kLanguage_Usa) {
+      printf("wrong-input game %s\n", what == kLanguage_Unreadable ? "This file cannot be read." : "This is not the USA version of A Link to the Past. Choose the unchanged USA ROM (.sfc or .smc).");
+      return 1;
+    }
+  } else game = NULL;
+  if (other && *other) {
+    language = Hd2dLanguage_OfRom(other);
+    if (language <= 0) {
+      printf("wrong-input language %s\n", language == kLanguage_Usa ? "This is the USA version, its English texts are in the game already. Choose one in another language or none." :
+             language == kLanguage_Unreadable ? "This file cannot be read." : "The game does not know this version. Choose another one or none.");
+      return 1;
+    }
+    Hd2dLanguage_File(language, file, sizeof(file));
+    if (Exists(file)) language = 0;  // added before
+  }
+  if (ready && !language) { printf("progress 1 Already built\n"); return 0; }
+  if (!ready) {
+    if (!game) { printf("The USA ROM of A Link to the Past is needed to set up the game.\n"); return 1; }
+    printf("progress 0.05 Reading graphics, maps and sound\n"), fflush(stdout);
+    if (!Hd2dRom_Make(game, kData)) { printf("The game could not be set up. The last message was: %s\n", g_last); return 1; }
+  }
+  if (language) {
+    printf("progress 0.8 Adding the language: %s\n", Hd2dLanguage_Name(language)), fflush(stdout);
+    if (!Hd2dRom_Make(other, file)) { printf("The language could not be added. The last message was: %s\n", g_last); return 1; }
+    Hd2dLanguage_Choose(language);
+  }
+  printf("progress 1 Ready\n");
+  return 0;
+}
+
 static void Center(unsigned *px, int y, const char *text, unsigned ink) {
   Hd2dText(px, kW, (kW - (int)strlen(text) * 6) / 2, y, text, ink);
 }

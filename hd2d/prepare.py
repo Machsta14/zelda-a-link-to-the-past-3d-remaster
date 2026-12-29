@@ -54,7 +54,8 @@ def main():
             if is_usa(rom):
                 run(work, rom)
                 os.chdir(os.path.dirname(target))
-                shutil.move(os.path.join(work, 'zelda3_assets.dat'), target)
+                shutil.move(os.path.join(work, 'zelda3_assets.dat'), target + '.new')
+                os.replace(target + '.new', target)  # never half of it, whatever happens
             else:
                 run_language(work, rom, os.path.dirname(target))
                 os.chdir(os.path.dirname(target))

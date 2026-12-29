@@ -21,6 +21,11 @@ extern "C" {
 Hd2dPrefs g_hd2d_prefs = { 1, 1, 1, 1, 1, 1, 0, 128, 1, 100, 0, 0, 0, 0, {}, 0, 0, 0, 0, -1 };
 
 namespace {
+#if defined(__APPLE__) && !defined(TRY_BORDERLESS)
+const int kScreens = 2;  // the menu bar and the Dock would lie over such a window, and full screen already behaves like one
+#else
+const int kScreens = 3;
+#endif
 const char kFile[] = "saves/hd2d_settings.txt";
 bool g_open, g_ask;
 unsigned g_turned;           // when something was changed that shows in the picture: for a moment only a bar covers it
@@ -29,7 +34,7 @@ int g_row, g_page, g_wait = -1, g_taken;   // g_wait: the control that gets a ne
 // [ \ ] stand for the three letters with dots
 enum Row { kView, kAngle, kFilters, kEffects, kDay, kHour, kCamera, kSoft, kPicture, kFps, kFull, kVolume, kPlaces, kMusic, kRumble, kItems, kGame, kLanguage, kKeyPage, kDefaults, kBack, kRows };
 const char *const kNames[kRows][2] = {
-  { "3D-ANSICHT", "3D VIEW" }, { "KAMERAWINKEL", "CAMERA ANGLE" }, { "LEUCHTEN UND TIEFE", "GLOW AND DEPTH" }, { "EFFEKTE", "EFFECTS" }, { "TAG UND NACHT", "DAY AND NIGHT" }, { "UHRZEIT", "TIME OF DAY" },
+  { "3D-ANSICHT", "3D VIEW" }, { "KAMERAWINKEL", "CAMERA ANGLE" }, { "LEUCHTEN UND TIEFE", "GLOW AND DEPTH" }, { "EFFEKTE...", "EFFECTS..." }, { "TAG UND NACHT", "DAY AND NIGHT" }, { "UHRZEIT", "TIME OF DAY" },
   { "BOSS-KAMERA", "BOSS CAMERA" }, { "WEICHE KAMERA", "SOFT CAMERA" }, { "BILDFILTER...", "PICTURE FILTERS..." }, { "BILDRATE ZEIGEN", "SHOW FRAME RATE" }, { "VOLLBILD", "FULL SCREEN" },
   { "LAUTST[RKE", "VOLUME" }, { "KLANG NACH ORT", "SOUND OF THE PLACE" }, { "EIGENE MUSIK", "OWN MUSIC" },
   { "VIBRATION", "RUMBLE" }, { "ITEMWECHSEL MIT L/R", "SWITCH ITEMS WITH L/R" }, { "SPRACHE DES SPIELS", "LANGUAGE OF THE GAME" }, { "SPRACHE DIESES MEN]S", "LANGUAGE OF THIS MENU" },
@@ -50,6 +55,21 @@ const char *const kPictureHelp[kPictureRows][2] = {
   { "WIE KR[FTIG DIE FARBEN SIND", "HOW STRONG THE COLORS ARE" }, { "VERSCHIEBT ALLE FARBEN", "SHIFTS ALL COLORS" }, { "UNTERSCHIED VON HELL UND DUNKEL", "BETWEEN LIGHT AND DARK" }, { "WIE HELL DAS BILD IST", "HOW BRIGHT THE PICTURE IS" }, { "WIE SCHARF DIE KANTEN SIND", "HOW SHARP THE EDGES ARE" },
   { "WENIGER IST GR\\BER, ABER SCHNELLER", "LESS IS COARSER BUT FASTER" }, { "SCHALTET ALLE FILTER AUS", "TURNS ALL FILTERS OFF" }, { "ZU DEN EINSTELLUNGEN", "TO THE SETTINGS" },
 };
+// All of the effects, and then each part of them in the order of kHd2dFx_...
+enum EffectRow { kAll, kPart, kEffectsReset = kPart + kHd2dFx_Count, kEffectsBack, kEffectRows };
+const char *const kEffectNames[kEffectRows][2] = {
+  { "ALLE EFFEKTE", "ALL EFFECTS" }, { "LICHTER UND FEUER", "LIGHTS AND FIRE" }, { "LICHTSTIMMUNG", "MOOD OF THE LIGHT" }, { "LICHTSTRAHLEN", "BEAMS OF LIGHT" }, { "NEBEL UND WOLKEN", "FOG AND CLOUDS" }, { "WETTER UND WIND", "WEATHER AND WIND" },
+  { "SPIEGELUNG UND PF]TZEN", "REFLECTIONS AND PUDDLES" }, { "TIERE", "ANIMALS" }, { "BL[TTER UND FUNKEN", "LEAVES AND SPARKS" }, { "RAUCH UND KLEINIGKEITEN", "SMOKE AND SMALL THINGS" }, { "SCHWERT", "SWORD" }, { "ANDERE WAFFEN", "OTHER WEAPONS" }, { "GROSSE ZAUBER", "GREAT SPELLS" },
+  { "ALLE TEILE EINSCHALTEN", "TURN ALL PARTS ON" }, { "ZUR]CK", "BACK" },
+};
+const char *const kEffectHelp[kEffectRows][2] = {
+  { "WIE DIE TASTE E", "THE SAME AS THE KEY E" }, { "FACKELN, LATERNEN, HELLE FENSTER", "TORCHES, LANTERNS, LIT WINDOWS" }, { "DIE EIGENEN FARBEN JEDES ORTES", "EACH PLACE HAS ITS OWN COLORS" }, { "SONNE IM WALD, REGENBOGEN", "SUN IN THE WOODS, RAINBOWS" },
+  { "OHNE: DER NEBEL DES ORIGINALS", "WITHOUT: THE FOG OF THE ORIGINAL" }, { "SCHNEE, SANDSTURM, BLITZE", "SNOW, SANDSTORM, LIGHTNING" }, { "IM WASSER, UND NACH DEM REGEN", "IN THE WATER, AND AFTER THE RAIN" },
+  { "V\\GEL, FR\\SCHE, SCHMETTERLINGE", "BIRDS, FROGS, BUTTERFLIES" }, { "BL[TTER, SAMEN, STAUB, GLITZERN", "LEAVES, SEEDS, DUST, GLITTER" }, { "SCHORNSTEINE, BLASEN, SEEROSEN", "CHIMNEYS, BUBBLES, WATER LILIES" },
+  { "SPUR, AUFLADEN, WIRBEL, FUNKEN", "TRAIL, CHARGE, SPIN, SPARKS" }, { "BOMBEN, ST[BE, PFEILE, GEGNER", "BOMBS, RODS, ARROWS, ENEMIES" }, { "BOMBOS, ETHER, BEBEN", "BOMBOS, ETHER, QUAKE" },
+  { "ALLES WIE AM ANFANG", "EVERYTHING AS AT THE START" }, { "ZU DEN EINSTELLUNGEN", "TO THE SETTINGS" },
+};
+const char *const kEffectKeys[kHd2dFx_Count] = { "fx_lamps", "fx_mood", "fx_beams", "fx_fog", "fx_weather", "fx_water", "fx_animals", "fx_drift", "fx_details", "fx_sword", "fx_weapons", "fx_magic" };  // in the file
 const char *const kRefineNames[] = { nullptr, "INTERPOLATION", "BILINEAR", "2XSAI", "SUPER EAGLE", "SUPER 2XSAI", "HQ2X", "HQ3X", "HQ4X" };
 const char *const kTvNames[][2] = { { nullptr, nullptr }, { "COMPOSITE", "COMPOSITE" }, { "S-VIDEO", "S-VIDEO" }, { "RGB", "RGB" }, { "MONOCHROM", "MONOCHROME" } };
 const char *const kControls[13][2] = {
@@ -84,10 +104,11 @@ void SetPicture(int what, bool on) { if (Hd2d_IsOn(what) != on) Hd2d_Switch(what
 void Change(int row, int by) {  // by 0: the main button
   Hd2dPrefs &p = g_hd2d_prefs;
   auto flip = [&](int &v) { v = !v; };
-  if (row <= kHour) g_turned = SDL_GetTicks() + 1;
+  if (row <= kHour && (row != kEffects || by)) g_turned = SDL_GetTicks() + 1;
   switch (row) {
   case kView: Hd2d_Switch(0); break;
-  case kFilters: case kEffects: Hd2d_Switch(row - kFilters + 1); break;
+  case kFilters: Hd2d_Switch(1); break;
+  case kEffects: if (!by) { g_page = 3, g_row = 0; return; } Hd2d_Switch(2); break;
   case kAngle:
     p.angle = by ? std::min(std::max(p.angle + by, (int)kHd2dAngle_Least - kHd2dAngle_Usual), (int)kHd2dAngle_Most - kHd2dAngle_Usual) : 0;
     break;
@@ -97,7 +118,7 @@ void Change(int row, int by) {  // by 0: the main button
   case kCamera: flip(p.camera); break;
   case kSoft: flip(p.soft); break;
   case kPicture: if (!by) g_page = 2, g_row = 0; return;
-  case kFull: flip(p.fullscreen); break;  // main.c looks at it
+  case kFull: p.fullscreen = (p.fullscreen + (by < 0 ? kScreens - 1 : 1)) % kScreens; break;  // main.c looks at it
   case kVolume: p.volume = by ? std::min(std::max(p.volume + by * 8, 0), 128) : p.volume ? 0 : 128; break;
   case kPlaces: flip(p.place_sound); break;
   case kMusic: if (MusicFiles()) flip(p.own_music), SwitchMusic(); break;
@@ -136,6 +157,19 @@ void ChangePicture(int row, int by) {
   else { g_page = 0, g_row = kPicture; return; }
   Hd2dSettings_Save();
 }
+void ChangeEffects(int row, int by) {
+  int &off = g_hd2d_prefs.effects_off;
+  if (row == kAll) Hd2d_Switch(2);
+  else if (row < kEffectsReset) { if (!Hd2d_IsOn(2)) return; off ^= 1 << (row - kPart); }
+  else if (by) return;
+  else if (row == kEffectsReset) off = 0, SetPicture(2, true);
+  else { g_page = 0, g_row = kEffects; return; }
+  Hd2dSettings_Save();
+}
+void EffectValue(int row, char *to, size_t size) {
+  to[0] = 0;
+  if (row < kEffectsReset) snprintf(to, size, "%s", row != kAll && !Hd2d_IsOn(2) ? "-" : row == kAll ? Hd2d_IsOn(2) ? T("AN", "ON") : T("AUS", "OFF") : Hd2d_Shows(row - kPart) ? T("AN", "ON") : T("AUS", "OFF"));
+}
 void PictureValue(int row, char *to, size_t size) {
   const Hd2dPrefs &p = g_hd2d_prefs;
   const char *text = nullptr;
@@ -158,14 +192,21 @@ void ValueOf(int row, char *to, size_t size) {
   to[0] = 0;
   switch (row) {
   case kView: on(Hd2d_IsOn(0)); break;
-  case kFilters: case kEffects: on(Hd2d_IsOn(row - kFilters + 1)); break;
+  case kFilters: on(Hd2d_IsOn(1)); break;
+  case kEffects: {
+    int parts = 0;
+    for (int i = 0; i < kHd2dFx_Count; i++) parts += Hd2d_Shows(i);
+    if (Hd2d_IsOn(2) && parts < kHd2dFx_Count) snprintf(to, size, "%d %s %d", parts, T("VON", "OF"), (int)kHd2dFx_Count);
+    else on(Hd2d_IsOn(2));
+    break;
+  }
   case kAngle: snprintf(to, size, "%d %s", kHd2dAngle_Usual + p.angle, T("GRAD", "DEGREES")); break;
   case kFps: on(Hd2d_IsOn(3)); break;
   case kDay: on(hd2d::ClockOn()); break;
   case kHour: { const float h = hd2d::ClockHour(); snprintf(to, size, "%02d:%02d", (int)h % 24, (int)(h * 60) % 60); break; }
   case kCamera: on(p.camera); break;
   case kSoft: on(p.soft); break;
-  case kFull: on(p.fullscreen); break;
+  case kFull: if (p.fullscreen == 2) snprintf(to, size, "%s", T("RANDLOS", "BORDERLESS")); else on(p.fullscreen); break;
   case kVolume: snprintf(to, size, "%d%%", (p.volume * 100 + 64) / 128); break;
   case kPlaces: on(p.place_sound); break;
   case kMusic: if (MusicFiles()) on(p.own_music); else snprintf(to, size, "%s", T("KEINE DATEIEN", "NO FILES")); break;
@@ -205,6 +246,7 @@ extern "C" void Hd2dSettings_Load(void) {
       int *const at[] = { &p.camera, &p.soft, &p.rumble, &p.place_sound, &p.own_music, &p.item_switch, &p.fullscreen, &p.german };
       const char *const names[] = { "camera", "soft", "rumble", "places", "music", "items", "fullscreen", "german" };
       for (int i = 0; i < 8; i++) if (!strcmp(name, names[i])) *at[i] = v != 0;
+      if (!strcmp(name, "fullscreen")) p.fullscreen = std::min(std::max(v, 0), kScreens - 1);
       if (!strcmp(name, "volume")) p.volume = std::min(std::max(v, 0), 128);
       if (!strcmp(name, "sharp")) p.sharp = v >= 100 ? 100 : v >= 75 ? 75 : 50;
       if (!strcmp(name, "refine")) p.refine = std::min(std::max(v, 0), 8);
@@ -221,6 +263,7 @@ extern "C" void Hd2dSettings_Load(void) {
       if (!strcmp(name, "view")) SetPicture(0, v != 0);
       if (!strcmp(name, "filters")) SetPicture(1, v != 0);
       if (!strcmp(name, "effects")) SetPicture(2, v != 0);
+      for (int i = 0; i < kHd2dFx_Count; i++) if (!strcmp(name, kEffectKeys[i])) p.effects_off = (p.effects_off & ~(1 << i)) | (v == 0) << i;
       if (!strcmp(name, "fps")) SetPicture(3, v != 0);
       int k;
       if (sscanf(name, "key%d", &k) == 1 && k >= 0 && k < 12) SetControlKey(k, v);
@@ -243,6 +286,7 @@ extern "C" void Hd2dSettings_Save(void) {
   fprintf(f, "camera %d\nsoft %d\nrumble %d\nplaces %d\nmusic %d\nitems %d\nfullscreen %d\ngerman %d\nvolume %d\nsharp %d\n", p.camera, p.soft, p.rumble, p.place_sound, p.own_music, p.item_switch, p.fullscreen, p.german, p.volume, p.sharp);
   fprintf(f, "refine %d\ntv %d\nscan %d\ngrey %d\ntube %d\ntube_old %d\ntube_fine %d\n", p.refine, p.tv, p.scan, p.grey, p.tube, p.tube_old, p.tube_fine);
   fprintf(f, "angle %d\n", kHd2dAngle_Usual + p.angle);
+  for (int i = 0; i < kHd2dFx_Count; i++) if (p.effects_off >> i & 1) fprintf(f, "%s 0\n", kEffectKeys[i]);
   if (p.game_language >= 0) fprintf(f, "game_language %d\n", p.game_language);
   for (int i = 0; i < 5; i++) fprintf(f, "tune%d %d\n", i, p.tune[i]);
   for (int i = 0; i < 12; i++) if (ControlKeyChanged(i)) fprintf(f, "key%d %d\n", i, GetControlKey(i));
@@ -266,19 +310,20 @@ extern "C" void Hd2dSettings_Key(int key, int cmd) {
     if (!g_taken) g_wait = -1, Hd2dSettings_Save();
     return;
   }
-  const int rows = g_page == 2 ? (int)kPictureRows : g_page ? 13 : (int)kRows, c = cmd - kKeys_Controls;
+  const int rows = g_page == 2 ? (int)kPictureRows : g_page == 3 ? (int)kEffectRows : g_page ? 13 : (int)kRows, c = cmd - kKeys_Controls;
   auto is = [&](int sym, int control) { return key == sym || (cmd && c == control); };
   g_taken = 0;
   if (is(SDLK_UP, 0)) g_row = (g_row + rows - 1) % rows;
   else if (is(SDLK_DOWN, 1)) g_row = (g_row + 1) % rows;
   else if (key == SDLK_ESCAPE || cmd == kKeys_Settings || (cmd && c == 7)) {
-    if (g_page) g_row = g_page == 2 ? kPicture : kKeyPage, g_page = 0; else g_open = false;
+    if (g_page) g_row = g_page == 2 ? kPicture : g_page == 3 ? kEffects : kKeyPage, g_page = 0; else g_open = false;
   } else if (is(SDLK_LEFT, 2) || is(SDLK_RIGHT, 3)) {
     const int by = is(SDLK_LEFT, 2) ? -1 : 1;
-    if (!g_page) Change(g_row, by); else if (g_page == 2) ChangePicture(g_row, by);
+    if (!g_page) Change(g_row, by); else if (g_page == 2) ChangePicture(g_row, by); else if (g_page == 3) ChangeEffects(g_row, by);
   } else if (is(SDLK_RETURN, 5) || (cmd && c == 6) || key == SDLK_KP_ENTER || key == SDLK_SPACE) {
     if (!g_page) Change(g_row, 0);
     else if (g_page == 2) ChangePicture(g_row, 0);
+    else if (g_page == 3) ChangeEffects(g_row, 0);
     else if (g_row == 12) g_page = 0, g_row = kKeyPage;
     else if (key) g_wait = g_row;
   }
@@ -313,20 +358,22 @@ extern "C" void Hd2dSettings_Draw(unsigned *pixels, int width, int height, int r
     for (int y = 16; y < 22; y++) for (int x = 0; x < 4; x++) pixels[(y0 + y) * width + x0 + 10 + knob + x] = bright;
     return;
   }
-  if (g_page == 2) {  // a low one, what a filter does has to be seen
+  if (g_page >= 2) {  // a low one, what a filter or an effect does has to be seen
+    const bool effects = g_page == 3;
+    const int count = effects ? (int)kEffectRows : (int)kPictureRows;
     const int w = 248, h = 48, x0 = (width - w) / 2, y0 = above ? 4 : height - h - 4;
     frame(x0, y0, w, h, 34);
     for (int k = -1; k <= 1; k++) {
-      const int i = (g_row + k + kPictureRows) % kPictureRows, y = y0 + 14 + k * 10;
+      const int i = (g_row + k + count) % count, y = y0 + 14 + k * 10;
       char value[40], shown[48];
-      PictureValue(i, value, sizeof(value));
+      if (effects) EffectValue(i, value, sizeof(value)); else PictureValue(i, value, sizeof(value));
       if (!k) for (int v = -2; v < 9; v++) for (int x = 4; x < w - 4; x++) pixels[(y + v) * width + x0 + x] = bar;
       snprintf(shown, sizeof(shown), !k && value[0] && strcmp(value, "-") ? "< %s >" : "%s", value);
-      hd2d::Text(pixels, width, x0 + 10, y, kPictureNames[i][tongue], k ? grey : white);
+      hd2d::Text(pixels, width, x0 + 10, y, (effects ? kEffectNames : kPictureNames)[i][tongue], k ? grey : white);
       hd2d::Text(pixels, width, x0 + w - 10 - (int)strlen(shown) * 6, y, shown, k ? grey : bright);
     }
     const Hd2dPrefs &p = g_hd2d_prefs;
-    const char *does = (g_row == kTubeShape || g_row == kTubeFine) && !p.tube ? T("ERST DIE R\\HRE EINSCHALTEN", "TURN ON THE TUBE FIRST") : g_row >= kTune && g_row < kSharp && !p.tv ? T("ERST DAS TV-SIGNAL EINSCHALTEN", "TURN ON THE TV SIGNAL FIRST") : kPictureHelp[g_row][tongue];
+    const char *does = effects ? g_row > kAll && g_row < kEffectsReset && !Hd2d_IsOn(2) ? T("ERST ALLE EFFEKTE EINSCHALTEN", "TURN ON ALL EFFECTS FIRST") : kEffectHelp[g_row][tongue] : (g_row == kTubeShape || g_row == kTubeFine) && !p.tube ? T("ERST DIE R\\HRE EINSCHALTEN", "TURN ON THE TUBE FIRST") : g_row >= kTune && g_row < kSharp && !p.tv ? T("ERST DAS TV-SIGNAL EINSCHALTEN", "TURN ON THE TV SIGNAL FIRST") : kPictureHelp[g_row][tongue];
     hd2d::Text(pixels, width, x0 + (w - (int)strlen(does) * 6) / 2, y0 + 38, does, grey);
     return;
   }
