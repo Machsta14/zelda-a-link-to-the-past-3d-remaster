@@ -14,6 +14,7 @@ namespace hd2d {
 namespace {
 
 const float kCell = 8.0f;
+const float kPi = 3.14159265358979323846f;  // M_PI is not part of the standard, Windows does not always have it
 // Objects made out of their drawing, see hd2d/tools/models.py.
 enum ModelKind : uint8_t { kSolid, kBall, kHill, kSheet, kBeam, kRound };
 struct ModelPart { ModelKind kind; int x0, y0, x1, y1; float bulge; int skirt; float profile[6][2]; };
@@ -2684,7 +2685,7 @@ void Terrain::EmitFurniture(int which, int wide, int rows, float x, float z, flo
     }
     if (!open) {
       const int kSteps = 8;
-      auto arc = [&](int k, float *pz, float *h, float *t) { const float a = (float)M_PI * k / kSteps; *pz = mz + r * std::cos(a), *h = body + 5 * std::sin(a), *t = line * (1 - (float)k / kSteps); };
+      auto arc = [&](int k, float *pz, float *h, float *t) { const float a = kPi * k / kSteps; *pz = mz + r * std::cos(a), *h = body + 5 * std::sin(a), *t = line * (1 - (float)k / kSteps); };
       for (int k = 0; k < kSteps; k++) {
         float z0, h0, t0, z1, h1, t1;
         arc(k, &z0, &h0, &t0), arc(k + 1, &z1, &h1, &t1);
@@ -2738,7 +2739,7 @@ void Terrain::EmitFurniture(int which, int wide, int rows, float x, float z, flo
     box(0.5f, wide - 0.5f, foot, end, 0, 6.5f, 0.5f, wide - 0.5f, rows - 7.5f, rows - 6, rows - 6, rows - 1);
     // The blanket hangs down a little at both sides.
     const int kSteps = 8;
-    auto over = [&](int k, float *px, float *h) { const float a = (float)M_PI * k / kSteps; *px = wide / 2 - (wide / 2 - 1.2f) * std::cos(a), *h = 3.6f + 2.6f * std::sqrt(std::sin(a) + 1e-4f); };
+    auto over = [&](int k, float *px, float *h) { const float a = kPi * k / kSteps; *px = wide / 2 - (wide / 2 - 1.2f) * std::cos(a), *h = 3.6f + 2.6f * std::sqrt(std::sin(a) + 1e-4f); };
     for (int k = 0; k < kSteps; k++) {
       float a, b, ha, hb;
       over(k, &a, &ha), over(k + 1, &b, &hb);
@@ -3905,7 +3906,7 @@ void Terrain::EmitRibs(const RibCage &t, int row) {
     for (int side = -1; side <= 1; side += 2) {
       auto point = [&](int step, int c) {
         const float a = step / 8.0f * 2.06f, sn = std::sin(a), cs = std::cos(a), thick = 2.9f - 0.17f * step;
-        const float b = 2 * (float)M_PI * c / kSides, out = std::cos(b), south = std::sin(b);
+        const float b = 2 * kPi * c / kSides, out = std::cos(b), south = std::sin(b);
         const float inner = (float)std::min(c, kSides - c) / (kSides / 2);
         const float *d = kDrawn[step];
         return at(side * (sn * kWide + sn * out * thick), kMiddle + cs * (kApex - kMiddle) + cs * out * thick, z + south * thick, side < 0 ? d[0] : 48 - d[0],
@@ -3918,7 +3919,7 @@ void Terrain::EmitRibs(const RibCage &t, int row) {
   // Spine.
   const float a = std::max(from, (float)row * kCell), b = std::min(to, (row + 1.0f) * kCell);
   auto spine = [&](float z, int c) {
-    const float e = (float)M_PI * (2.0f * c / 8), sn = std::sin(e), cs = std::cos(e);
+    const float e = kPi * (2.0f * c / 8), sn = std::sin(e), cs = std::cos(e);
     return at(3.6f * sn, kApex + 1 + 3.2f * cs, z, 24 + 3.9f * sn, z - kBack, sn, cs, 0);
   };
   for (int c = 0; c < 8 && b > a; c++) Quad(spine(a, c), spine(b, c), spine(b, c + 1), spine(a, c + 1));
@@ -3939,7 +3940,7 @@ void Terrain::EmitRibs(const RibCage &t, int row) {
     for (int side = -1; side <= 1; side += 2) {
       for (int c = 0; c < 4; c++) {
         auto foot = [&](int n) {
-          const float e = (float)M_PI / 2 * n;
+          const float e = kPi / 2 * n;
           return at(side * 2.6f, kApex + 1.5f + 1.7f * std::cos(e), zt + 1.7f * std::sin(e), 24 + side * 3.5f, v0 + dz + 3.5f + 0.4f * std::sin(e), side * 0.3f, std::cos(e), std::sin(e));
         };
         const Vertex tip = at(side * 7.5f, kApex + 2.6f, zt - 1.2f, 24 + side * 5.5f, v0 + dz + 3.5f, side * 0.6f, 0.8f, 0);
@@ -4018,7 +4019,7 @@ void Terrain::EmitSkull(const Skull &t) {
     const int kColumns = beast ? 20 : 12;
     auto wide = [&](int row) { return row <= 0 ? half[0] * 0.55f : row >= rows ? half[rows - 1] * 0.8f : (half[row - 1] + half[row]) * 0.5f; };
     auto point = [&](int row, int band, int k, bool back) {
-      const float a = ((float)k / kColumns - 0.5f) * (float)M_PI, sn = std::sin(a), v = (float)(first + row), e = 2.0f * row / rows - 1;
+      const float a = ((float)k / kColumns - 0.5f) * kPi, sn = std::sin(a), v = (float)(first + row), e = 2.0f * row / rows - 1;
       const float px = wide(row) * sn;
       float d = thick * std::sqrt(std::max(1 - e * e, 0.0f)) * std::sqrt(std::max(std::cos(a), 0.0f));
       d = back ? -0.8f * d : d - (carve && d > 0 ? std::min(carve(px, v), d) : 0);
@@ -4037,7 +4038,7 @@ void Terrain::EmitSkull(const Skull &t) {
   auto bone = [&](float xa, float ya, float za, float ra, float xb, float yb, float zb, float rb, float dv) {
     const int kSides = 6, kSteps = 4;
     auto point = [&](int step, int c) {
-      const float f = (float)step / kSteps, a = 2 * (float)M_PI * c / kSides, rad = step == kSteps ? rb * 0.3f : ra + (rb - ra) * f;
+      const float f = (float)step / kSteps, a = 2 * kPi * c / kSides, rad = step == kSteps ? rb * 0.3f : ra + (rb - ra) * f;
       const float cy = ya + (yb - ya) * f, cz = za + (zb - za) * f, cx = xa + (xb - xa) * f;
       const bool upright = std::fabs(yb - ya) > std::fabs(xb - xa);
       Point p = { cx, cy, cz, cx, 0 };
@@ -4077,7 +4078,7 @@ void Terrain::EmitSkull(const Skull &t) {
     for (int side = -1; side <= 1; side += 2) {
       static const float kPost[][3] = { { 14, 1.5f, 24.5f }, { 11.5f, 3, 26.5f }, { 6, 3.6f, 30.5f }, { 2.5f, 3.4f, 33.5f }, { -0.4f, 2.6f, 35.5f } };
       auto point = [&](int k, int c) {
-        const float a = 2 * (float)M_PI * c / 8, *d = kPost[k];
+        const float a = 2 * kPi * c / 8, *d = kPost[k];
         return Point{ side * 11.2f + d[1] * std::sin(a), d[0], 37 + d[1] * std::cos(a), side * 11.2f + 0.8f * d[1] * std::sin(a), d[2] };
       };
       for (int k = 0; k < 4; k++)
@@ -4086,7 +4087,7 @@ void Terrain::EmitSkull(const Skull &t) {
     // The dark hollow of the mouth, and the back of the head around it.
     for (int k = 0; k < 8; k++) {
       auto wall = [&](int c, float y, float size, float tu, float tv) {
-        const float a = (float)M_PI * c / 8;
+        const float a = kPi * c / 8;
         return Point{ -11.5f * size * std::cos(a), y, 37 - 12 * size * std::sin(a), tu, tv };
       };
       quad(wall(k, 15, 0.86f, 4.5f, 32.5f), wall(k, 0, 0.86f, 4.5f, 32.5f), wall(k + 1, 0, 0.86f, 4.5f, 32.5f), wall(k + 1, 15, 0.86f, 4.5f, 32.5f), false);
@@ -4118,7 +4119,7 @@ void Terrain::EmitSkull(const Skull &t) {
   const int length = std::min(t.cells * 8 - 47, 56);
   static const uint8_t kSpine[] = { 7, 8, 8, 8, 8, 7, 7, 7, 7, 7, 7, 7, 7, 8 };  // every four rows
   auto spine = [&](int row, int band, int k) {
-    const float v = 47.0f + row, a = ((float)k / 10 - 0.5f) * 1.24f * (float)M_PI, joint = 1 - 0.09f * (((int)v - 40) % 8 == 0);
+    const float v = 47.0f + row, a = ((float)k / 10 - 0.5f) * 1.24f * kPi, joint = 1 - 0.09f * (((int)v - 40) % 8 == 0);
     const float half = kSpine[std::min(row / 4, 13)] * joint, end = std::min((length + 0.5f - row) / 7, 1.0f);
     const float y = std::max((3.5f + 6.5f * joint * std::cos(a)) * std::sqrt(std::max(end, 0.0f)), 0.0f);
     return Point{ half * std::sin(a), y, v + y, (half - 0.8f) * std::sin(a), 47 + band + (row > band ? 0.95f : 0.05f) };
@@ -4129,7 +4130,7 @@ void Terrain::EmitSkull(const Skull &t) {
     for (int band = 0; band < 8; band++) {
       static const float kAt[] = { 5.5f, 5.5f, 5.5f, 5.5f, 5, 4.5f, 4, 3, 2.5f };
       auto point = [&](int row, int k) {
-        const float a = ((float)k / 4 - 0.5f) * (float)M_PI, r = row == 8 ? 0.4f : 2.4f - 0.12f * row, y = std::max((2.6f - 0.15f * row) * std::cos(a), 0.0f);
+        const float a = ((float)k / 4 - 0.5f) * kPi, r = row == 8 ? 0.4f : 2.4f - 0.12f * row, y = std::max((2.6f - 0.15f * row) * std::cos(a), 0.0f);
         return Point{ side * kAt[row] + r * std::sin(a), y, 102.5f + row + y, side * kAt[band] + 0.8f * r * std::sin(a), 102.5f + band + (row > band ? 0.95f : 0.05f) };
       };
       for (int k = 0; k < 4; k++) quad(point(band, k), point(band + 1, k), point(band + 1, k + 1), point(band, k + 1), false);
@@ -4185,14 +4186,14 @@ void Terrain::EmitOpenTree(const BigTree &t) {
   const float x = x0_ + t.x * kCell + 32, y = y0_ + t.y * kCell + 53, u = t.u * kCell, v = t.v * kCell, du = t.x * kCell, dv = t.y * kCell;
   const float g = std::max(GroundAt(x, y), GroundAt(x, y + 20)), z = y + g;
   const int kSides = 32;
-  const float kStep = 2 * (float)M_PI / kSides;
+  const float kStep = 2 * kPi / kSides;
   Vertex bark{}, wood{};
   bark.material = wood.material = kMatObject, bark.lean = wood.lean = -1;
   bark.u0 = u, bark.v0 = v, bark.u1 = u + 64, bark.v1 = v + 80, wood.u0 = du, wood.v0 = dv, wood.u1 = du + 64, wood.v1 = dv + 80;
   auto rim = [&](int k) {
-    const float a = std::fabs(std::remainder(k * kStep, 2 * (float)M_PI));  // 0: in front
+    const float a = std::fabs(std::remainder(k * kStep, 2 * kPi));  // 0: in front
     const float t = std::min(std::max((a - 0.5f) / 0.6f, 0.0f), 1.0f);
-    return 4 + 9.5f * t * t * (3 - 2 * t) + 1.5f * a / (float)M_PI;
+    return 4 + 9.5f * t * t * (3 - 2 * t) + 1.5f * a / kPi;
   };
   auto wave = [](float at, float from, float wide) { const float t = std::fmod(at, 2 * wide); return from + (t < wide ? t : 2 * wide - t); };
   auto strip = [&](const Vertex &a, const Vertex &b, const Vertex &c, const Vertex &d) { verts_.insert(verts_.end(), { a, b, c, a, c, d }); };
