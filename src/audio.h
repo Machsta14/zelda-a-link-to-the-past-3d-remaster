@@ -10,6 +10,7 @@ void ZeldaPlayMsuAudioTrack(uint8 track);
 bool ZeldaIsMusicPlaying();
 
 void ZeldaEnableMsu(uint8 enable);
+void ZeldaSwitchMsu(uint8 enable);
 
 void ZeldaRenderAudio(int16 *audio_buffer, int samples, int channels);
 void ZeldaDiscardUnusedAudioFrames();

@@ -82,6 +82,9 @@ struct Dsp {
 };
 
 
+extern int16_t g_dsp_effects[534 * 2];
+extern uint8_t g_dsp_effect_voices;
+
 typedef struct DspRegWriteHistory {
   uint32_t count;
   uint8_t addr[256];

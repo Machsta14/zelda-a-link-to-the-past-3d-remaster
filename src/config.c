@@ -27,6 +27,12 @@ static const uint16 kDefaultKbdControls[kKeys_Total] = {
   _(SDLK_UP), _(SDLK_DOWN), _(SDLK_LEFT), _(SDLK_RIGHT), _(SDLK_RSHIFT), _(SDLK_RETURN), _(SDLK_x), _(SDLK_z), _(SDLK_s), _(SDLK_a), _(SDLK_c), _(SDLK_v),
   // LoadState
   _(SDLK_F1), _(SDLK_F2), _(SDLK_F3), _(SDLK_F4), _(SDLK_F5), _(SDLK_F6), _(SDLK_F7), _(SDLK_F8), _(SDLK_F9), _(SDLK_F10), N, N, N, N, N, N, N, N, N, N,
+  N, N, N, N, N, N, N, N, N, N,
+  N, N, N, N, N, N, N, N, N, N,
+  N, N, N, N, N, N, N, N, N, N,
+  N, N, N, N, N, N, N, N, N, N,
+  N, N, N, N, N, N, N, N, N, N,
+  N, N, N, N, N, N, N, N, N, N,
   // SaveState
   S(SDLK_F1), S(SDLK_F2), S(SDLK_F3), S(SDLK_F4), S(SDLK_F5), S(SDLK_F6), S(SDLK_F7), S(SDLK_F8), S(SDLK_F9), S(SDLK_F10), N, N, N, N, N, N, N, N, N, N,
   // Replay State
@@ -39,6 +45,8 @@ static const uint16 kDefaultKbdControls[kKeys_Total] = {
   _(SDLK_w), _(SDLK_o), S(SDLK_w), C(SDLK_e),
   // ClearKeyLog, StopReplay, Fullscreen, Reset, Pause, PauseDimmed, Turbo, ReplayTurbo, WindowBigger, WindowSmaller, DisplayPerf, ToggleRenderer
   _(SDLK_k), _(SDLK_l), A(SDLK_RETURN), C(SDLK_r), S(SDLK_p), _(SDLK_p), _(SDLK_TAB), _(SDLK_t), N, N, _(SDLK_f), _(SDLK_r),
+  // VolumeUp, VolumeDown, ToggleHd2d, ToggleHd2dFilters, ToggleHd2dEffects
+  N, N, _(SDLK_h), _(SDLK_m), _(SDLK_e), _(SDLK_ESCAPE),
 };
 #undef _
 #undef A
@@ -58,7 +66,7 @@ static const KeyNameId kKeyNameId[] = {
   M(Controls), M(Load), M(Save), M(Replay), M(LoadRef), M(ReplayRef),
   S(CheatLife), S(CheatKeys), S(CheatEquipment), S(CheatWalkThroughWalls),
   S(ClearKeyLog), S(StopReplay), S(Fullscreen), S(Reset),
-  S(Pause), S(PauseDimmed), S(Turbo), S(ReplayTurbo), S(WindowBigger), S(WindowSmaller), S(VolumeUp), S(VolumeDown), S(DisplayPerf), S(ToggleRenderer),
+  S(Pause), S(PauseDimmed), S(Turbo), S(ReplayTurbo), S(WindowBigger), S(WindowSmaller), S(VolumeUp), S(VolumeDown), S(DisplayPerf), S(ToggleRenderer), S(ToggleHd2d), S(ToggleHd2dFilters), S(ToggleHd2dEffects), S(Settings),
 };
 #undef S
 #undef M
@@ -106,6 +114,30 @@ static int KeyMapHash_Find(uint16 key) {
   return 0;
 }
 
+static uint16 g_first_key[12], g_control_key[12];
+
+static void NoteControlKeys() {
+  for (int i = 0; i < 12; i++)
+    for (int j = 0; j < keymap_hash_size && !g_first_key[i]; j++)
+      if (keymap_hash[j].cmd == kKeys_Controls + i) g_control_key[i] = g_first_key[i] = keymap_hash[j].key;
+}
+SDL_Keycode GetControlKey(int control) {
+  const uint16 k = g_control_key[control];
+  return k & kKeyMod_ScanCode ? SDL_SCANCODE_TO_KEYCODE(k & (kKeyMod_ScanCode - 1)) : k & (kKeyMod_ScanCode - 1);
+}
+bool ControlKeyChanged(int control) { return g_control_key[control] != g_first_key[control]; }
+void ResetControlKeys(void) { memcpy(g_control_key, g_first_key, sizeof(g_control_key)); }
+bool SetControlKey(int control, SDL_Keycode code) {
+  if (code <= 0 || code & ~(SDLK_SCANCODE_MASK | 0x1ff)) return false;
+  const uint16 key = REMAP_SDL_KEYCODE(code);
+  const int cmd = KeyMapHash_Find(key);
+  if (cmd > kKeys_Controls_Last) return false;
+  for (int i = 0; i < 12; i++)
+    if (g_control_key[i] == key) g_control_key[i] = g_control_key[control];  // the two change places
+  g_control_key[control] = key;
+  return true;
+}
+
 int FindCmdForSdlKey(SDL_Keycode code, SDL_Keymod mod) {
   if (code & ~(SDLK_SCANCODE_MASK | 0x1ff))
     return 0;
@@ -117,7 +149,10 @@ int FindCmdForSdlKey(SDL_Keycode code, SDL_Keymod mod) {
   if (code != SDLK_LSHIFT && code != SDLK_RSHIFT)
     key |= mod & KMOD_SHIFT ? kKeyMod_Shift : 0;
   key |= REMAP_SDL_KEYCODE(code);
-  return KeyMapHash_Find(key);
+  for (int i = 0; i < 12; i++)
+    if (g_control_key[i] == key) return kKeys_Controls + i;
+  const int cmd = KeyMapHash_Find(key);
+  return cmd >= kKeys_Controls && cmd <= kKeys_Controls_Last && ControlKeyChanged(cmd - kKeys_Controls) && g_first_key[cmd - kKeys_Controls] == key ? 0 : cmd;
 }
 
 static void ParseKeyArray(char *value, int cmd, int size) {
@@ -526,4 +561,5 @@ void ParseConfigFile(const char *filename) {
       fprintf(stderr, "Warning: Unable to read config file %s\n", filename);
   }
   RegisterDefaultKeys();
+  NoteControlKeys();
 }

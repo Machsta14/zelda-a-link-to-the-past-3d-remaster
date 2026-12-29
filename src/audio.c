@@ -7,6 +7,8 @@
 #include "third_party/opus-1.3.1-stripped/opus.h"
 #include "config.h"
 #include "assets.h"
+#include "snes/dsp.h"
+#include "hd2d/sound.h"
 
 // This needs to hold a lot more things than with just PCM
 typedef struct MsuPlayerResumeInfo {
@@ -454,6 +456,8 @@ void ZeldaRenderAudio(int16 *audio_buffer, int samples, int channels) {
   dsp_getSamples(g_zenv.player->dsp, audio_buffer, samples, channels);
   if (g_msu_player.f && channels == 2)
     MsuPlayer_Mix(&g_msu_player, audio_buffer, samples);
+  if (channels == 2)
+    Hd2dSound_Mix(audio_buffer, samples, g_config.audio_freq, g_dsp_effects);
   ZeldaApuUnlock();
 }
 
@@ -533,6 +537,18 @@ void ZeldaEnableMsu(uint8 enable) {
     kVolumeTransitionStepFloat[i] = kVolumeTransitionStep[i] * stepscale;
     kVolumeTransitionTargetFloat[i] = kVolumeTransitionTarget[i] * volscale;
   }
+}
+
+// Own music on or off while the game runs. The music of this place starts again.
+void ZeldaSwitchMsu(uint8 enable) {
+  MsuPlayer *mp = &g_msu_player;
+  ZeldaApuLock();
+  const uint8 track = music_unk1 < 0xf0 ? music_unk1 : mp->resume_info.orig_track;
+  mp->state = kMsuState_Idle;
+  MsuPlayer_CloseFile(mp);
+  ZeldaEnableMsu(enable);
+  ZeldaApuUnlock();
+  if (track) ZeldaPlayMsuAudioTrack(track);
 }
 
 void LoadSongBank(const uint8 *p) {  // 808888

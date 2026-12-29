@@ -31,3 +31,9 @@ __pycache__
 /sprites-gfx
 /glsl-shaders
 /token.txt
+
+/hd2d/*.o
+/.venv/
+/release/
+/first_start.log
+/saves/hd2d_*.txt

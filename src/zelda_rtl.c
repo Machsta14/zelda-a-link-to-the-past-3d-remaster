@@ -1,3 +1,4 @@
+#include "hd2d/scene.h"
 #include "zelda_rtl.h"
 #include "variables.h"
 #include "misc.h"
@@ -257,6 +258,7 @@ static void ClearOamBuffer() {  // 80841e
 static void ZeldaRunGameLoop() {
   frame_counter++;
   ClearOamBuffer();
+  Hd2d_BeginFrame();
   Module_MainRouting();
   NMI_PrepareSprites();
   nmi_boolean = 0;
@@ -482,6 +484,7 @@ void ReadFromFile(FILE *f, void *data, size_t n) {
 }
 
 void StateRecorder_Load(StateRecorder *sr, FILE *f, bool replay_mode) {
+  Hd2dFar_Forget();
   // todo: fix robustness on invalid data.
   uint32 hdr[8] = { 0 };
   ReadFromFile(f, hdr, sizeof(hdr));

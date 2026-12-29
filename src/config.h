@@ -7,7 +7,7 @@ enum {
   kKeys_Controls,
   kKeys_Controls_Last = kKeys_Controls + 11,
   kKeys_Load,
-  kKeys_Load_Last = kKeys_Load + 19,
+  kKeys_Load_Last = kKeys_Load + 79,
   kKeys_Save,
   kKeys_Save_Last = kKeys_Save + 19,
   kKeys_Replay,
@@ -34,6 +34,10 @@ enum {
   kKeys_ToggleRenderer,
   kKeys_VolumeUp,
   kKeys_VolumeDown,
+  kKeys_ToggleHd2d,
+  kKeys_ToggleHd2dFilters,
+  kKeys_ToggleHd2dEffects,
+  kKeys_Settings,
   kKeys_Total,
 };
 
@@ -108,3 +112,8 @@ extern Config g_config;
 void ParseConfigFile(const char *filename);
 int FindCmdForSdlKey(SDL_Keycode code, SDL_Keymod mod);
 int FindCmdForGamepadButton(int button, uint32 modifiers);
+// The keys of the twelve buttons, chosen in the settings (0 = up, ... 11 = R).
+SDL_Keycode GetControlKey(int control);
+bool SetControlKey(int control, SDL_Keycode key);  // false: that key does something else already
+bool ControlKeyChanged(int control);
+void ResetControlKeys(void);

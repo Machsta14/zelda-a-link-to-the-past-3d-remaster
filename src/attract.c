@@ -1,3 +1,4 @@
+#include "hd2d/scene.h"
 #include "zelda_rtl.h"
 #include "variables.h"
 #include "snes/snes_regs.h"
@@ -108,9 +109,11 @@ static const uint8 kAttract_Legendgraphics_3[265+1] = {
 };
 void Attract_DrawSpriteSet2(const AttractOamInfo *p, int n) {
   OamEnt *oam = &oam_buf[attract_oam_idx + 64];
+  Hd2d_BeginEntity(kHd2dOwner_Story, attract_oam_idx);
   attract_oam_idx += n;
   for (; n--; oam++)
     SetOamPlain(oam, attract_x_base + p[n].x, attract_y_base + p[n].y, p[n].c, p[n].f, p[n].e);
+  Hd2d_EndEntity();
 }
 
 void Attract_ZeldaPrison_Case0() {
@@ -200,8 +203,10 @@ void Attract_ZeldaPrison_DrawA() {
   OamEnt *oam = &oam_buf[64 + attract_oam_idx];
   uint8 ext = attract_x_base_hi ? 3 : 2;
   int j = (attract_var1 >> 3) & 1;
+  Hd2d_BeginEntity(kHd2dOwner_Story, attract_oam_idx);
   SetOamPlain(oam + 0, attract_x_base, attract_y_base + j, 6, 0x3d, ext);
   SetOamPlain(oam + 1, attract_x_base, attract_y_base + 10, j ? 10 : 8, 0x3d, ext);
+  Hd2d_EndEntity();
   attract_oam_idx += 2;
 }
 
@@ -1037,8 +1042,10 @@ void Attract_DrawPreloadedSprite(const uint8 *xp, const uint8 *yp, const uint8 *
 
 void Attract_DrawZelda() {  // 8cf9e8
   OamEnt *oam = &oam_buf[64 + attract_oam_idx];
+  Hd2d_BeginEntity(kHd2dOwner_Story, attract_oam_idx);
   SetOamPlain(oam + 0, 0x60, attract_x_base, 0x28, 0x29, 2);
   SetOamPlain(oam + 1, 0x60, attract_x_base + 10, 0x2a, 0x29, 2);
+  Hd2d_EndEntity();
   attract_oam_idx += 2;
 }
 
@@ -1058,6 +1065,8 @@ void Sprite_SimulateSoldier(int k, uint16 x, uint16 y, uint8 dir, uint8 flags, u
   int oam_idx = k * 8;
   oam_cur_ptr = 0x800 + oam_idx * 4;
   oam_ext_cur_ptr = 0xa20 + oam_idx;
+  Hd2d_BeginEntity(kHd2dOwner_Story, 24 + k);  // the other figures have less than 24 pieces before them
   Guard_HandleAllAnimation(k);
+  Hd2d_EndEntity();
 }
 

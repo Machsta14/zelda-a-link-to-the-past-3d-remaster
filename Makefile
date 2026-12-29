@@ -1,6 +1,7 @@
 TARGET_EXEC:=zelda3
-SRCS:=$(wildcard src/*.c snes/*.c) third_party/gl_core/gl_core_3_1.c third_party/opus-1.3.1-stripped/opus_decoder_amalgam.c
-OBJS:=$(SRCS:%.c=%.o)
+SRCS:=$(wildcard src/*.c snes/*.c hd2d/*.c) third_party/gl_core/gl_core_3_1.c third_party/opus-1.3.1-stripped/opus_decoder_amalgam.c
+CXXSRCS:=$(wildcard hd2d/*.cpp)
+OBJS:=$(SRCS:%.c=%.o) $(CXXSRCS:%.cpp=%.o)
 PYTHON:=/usr/bin/env python3
 CFLAGS:=$(if $(CFLAGS),$(CFLAGS),-O2 -Werror) -I .
 CFLAGS:=${CFLAGS} $(shell sdl2-config --cflags) -DSYSTEM_VOLUME_MIXER_AVAILABLE=0
@@ -17,7 +18,9 @@ endif
 
 all: $(TARGET_EXEC) zelda3_assets.dat
 $(TARGET_EXEC): $(OBJS) $(RES)
-	$(CC) $^ -o $@ $(LDFLAGS) $(SDLFLAGS)
+	$(CXX) $^ -o $@ $(LDFLAGS) $(SDLFLAGS)
+%.o : %.cpp
+	$(CXX) -std=c++17 -c $(CFLAGS) $< -o $@
 %.o : %.c
 	$(CC) -c $(CFLAGS) $< -o $@
 
@@ -35,3 +38,6 @@ clean_obj:
 clean_gen:
 	@$(RM) $(RES) zelda3_assets.dat assets/zelda3_assets.dat assets/*.txt tables/*.png assets/sprites/*.png assets/*.yaml
 	@rm -rf assets/__pycache__ assets/dungeon assets/img assets/overworld assets/sound
+# Everything that shares the HD-2D headers
+# A changed header rebuilds everything that may use it.
+$(OBJS): $(wildcard hd2d/*.h src/*.h snes/*.h)

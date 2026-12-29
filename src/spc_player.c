@@ -1236,6 +1236,7 @@ void SpcPlayer_GenerateSamples(SpcPlayer *p) {
       n = (64 - p->timer_cycles);
 
     p->timer_cycles += n;
+    g_dsp_effect_voices = p->is_chan_on;
 
     for (int i = 0; i < n; i++)
       dsp_cycle(p->dsp);

@@ -1,3 +1,4 @@
+#include "hd2d/scene.h"
 #include "ancilla.h"
 #include "variables.h"
 #include "sprite.h"
@@ -674,7 +675,9 @@ void Ancilla_ExecuteOne(uint8 type, int k) {  // 88833c
   if (submodule_index == 0 && ancilla_timer[k] != 0)
     ancilla_timer[k]--;
 
+  Hd2d_BeginEntity(kHd2dOwner_Ancilla, k);
   kAncilla_Funcs[type - 1](k);
+  Hd2d_EndEntity();
 }
 
 void Ancilla13_IceRodSparkle(int k) {  // 888435

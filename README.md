@@ -1,89 +1,316 @@
-# Zelda3
+<h1 align="center">Zelda 3 HD-2D</h1>
 
-A reimplementation of Zelda 3.
+<p align="center">
+<b><i>A Link to the Past</i> as a real 3D world with pixel art characters, in the style of modern HD-2D games.</b><br>
+It plays exactly like the original. Press <kbd>H</kbd> at any time to switch between old and new.
+</p>
 
-Our discord server is: https://discord.gg/AJJbJAzNNJ
+<p align="center">
+<a href="#before-and-after">Screenshots</a> ·
+<a href="#features">Features</a> ·
+<a href="#getting-started">Getting started</a> ·
+<a href="#controls">Controls</a> ·
+<a href="#settings">Settings</a> ·
+<a href="#picture-filters">Picture filters</a> ·
+<a href="#building-it-yourself">Build it</a>
+</p>
 
-## About
+<p align="center">
+<img src="docs/screenshots/title-after.jpg" width="100%" alt="The title screen in front of Hyrule Castle in 3D">
+</p>
 
-This is a reverse engineered clone of Zelda 3 - A Link to the Past.
+> [!IMPORTANT]
+> This is an unofficial fan mod built on [snesrev/zelda3](https://github.com/snesrev/zelda3).
+> **It contains no game data.** You need your own copy of *The Legend of Zelda: A Link to the Past* (USA version, `.sfc` or `.smc`).
 
-It's around 70-80kLOC of C code, and reimplements all parts of the original game. The game is playable from start to end.
+## Before and after
 
-You need a copy of the ROM to extract game resources (levels, images). Then once that's done, the ROM is no longer needed.
+Both pictures of a pair show the same moment of the game. Click a picture to see it in full size.
 
-It uses the PPU and DSP implementation from [LakeSnes](https://github.com/elzo-d/LakeSnes), but with lots of speed optimizations.
-Additionally, it can be configured to also run the original machine code side by side. Then the RAM state is compared after each frame, to verify that the C implementation is correct.
+### Pulling the Master Sword
 
-I got much assistance from spannerism's Zelda 3 JP disassembly and the other ones that documented loads of function names and variables.
+The three pendants throw red, green and blue light over the clearing.
 
-## Additional features
+<table>
+<tr><th>Before</th><th>After</th></tr>
+<tr>
+<td><img src="docs/screenshots/master-sword-before.png" width="305" alt="Pulling the Master Sword, original 2D picture"></td>
+<td><img src="docs/screenshots/master-sword-after.jpg" width="474" alt="Pulling the Master Sword, HD-2D picture"></td>
+</tr>
+</table>
 
-A bunch of features have been added that are not supported by the original game. Some of them are: basic widescreen, shaders, 240 vertical res, hi-res mode7 map, MSU-1 audio, item switching, and over 30 bugfixes.
+### The flute grove
 
-## Building
+Birds, small animals and drifting notes around the stump, with long shadows in the late afternoon.
 
-You must self-build for now. Steps for 64-bit Windows:<br>
-(0) Download [Python](https://www.python.org/ftp/python/3.11.4/python-3.11.4-amd64.exe) and install with "Add to PATH" checked<br>
-(1) Click the green button "Code > Download ZIP" on the github page and extract the ZIP<br>
-(2) Place your USA rom named zelda3.sfc in that folder<br>
-(3) Download [TCC](https://github.com/FitzRoyX/tinycc/releases/download/tcc_20230519/tcc_20230519.zip) and [SDL2](https://github.com/libsdl-org/SDL/releases/download/release-2.28.2/SDL2-devel-2.28.2-VC.zip) and extract each ZIP into the "third-party" subfolder<br>
-(4) Double-click "get_python_libs.bat" in the main dir.<br>
-(5) Double-click "extract_assets.bat" in the main dir. This will create zelda3_assets.dat.<br>
-(6) Double-click "run_with_tcc.bat" in the main dir. This will create zelda3.exe and run it.<br>
-(7) Configure with zelda3.ini in a text editor like notepad++<br>
+<table>
+<tr><th>Before</th><th>After</th></tr>
+<tr>
+<td><img src="docs/screenshots/flute-grove-before.png" width="305" alt="The flute grove, original 2D picture"></td>
+<td><img src="docs/screenshots/flute-grove-after.jpg" width="474" alt="The flute grove, HD-2D picture"></td>
+</tr>
+</table>
 
-For other platforms and compilers, see: https://github.com/snesrev/zelda3/blob/main/BUILDING.md
+### The graveyard at night
 
-## Usage and controls
+Fog between the graves, lamps at the gate and ghost lights.
 
-The game supports snapshots. The joypad input history is also saved in the snapshot. It's thus possible to replay a playthrough in turbo mode to verify that the game behaves correctly.
+<table>
+<tr><th>Before</th><th>After</th></tr>
+<tr>
+<td><img src="docs/screenshots/graveyard-before.png" width="305" alt="The graveyard at night, original 2D picture"></td>
+<td><img src="docs/screenshots/graveyard-after.jpg" width="474" alt="The graveyard at night, HD-2D picture"></td>
+</tr>
+</table>
 
-The game is run with `./zelda3` and takes an optional path to the ROM-file, which will verify for each frame that the C code matches the original behavior.
+### Dark World, Death Mountain
 
-| Button | Key         |
-| ------ | ----------- |
-| Up     | Up arrow    |
-| Down   | Down arrow  |
-| Left   | Left arrow  |
-| Right  | Right arrow |
-| Start  | Enter       |
-| Select | Right shift |
-| A      | X           |
-| B      | Z           |
-| X      | S           |
-| Y      | A           |
-| L      | C           |
-| R      | V           |
+Real cliffs above a glowing abyss, with embers rising from below.
 
-The keys can be reconfigured in zelda3.ini
+<table>
+<tr><th>Before</th><th>After</th></tr>
+<tr>
+<td><img src="docs/screenshots/dark-mountain-before.png" width="305" alt="Dark World, Death Mountain, original 2D picture"></td>
+<td><img src="docs/screenshots/dark-mountain-after.jpg" width="474" alt="Dark World, Death Mountain, HD-2D picture"></td>
+</tr>
+</table>
 
-Additionally, the following commands are available:
+### Kakariko in the evening
 
-| Key | Action                |
-| --- | --------------------- |
-| Tab | Turbo mode |
-| W   | Fill health/magic     |
-| Shift+W   | Fill rupees/bombs/arrows     |
-| Ctrl+E | Reset            |
-| P   | Pause (with dim)                |
-| Shift+P   | Pause (without dim)                |
-| Ctrl+Up   | Increase window size                |
-| Ctrl+Down   | Decrease window size                |
-| T   | Toggle replay turbo mode  |
-| O   | Set dungeon key to 1  |
-| K   | Clear all input history from the joypad log  |
-| L   | Stop replaying a shapshot  |
-| R   | Toggle between fast and slow renderer |
-| F   | Display renderer performance |
-| F1-F10 | Load snapshot      |
-| Alt+Enter | Toggle Fullscreen     |
-| Shift+F1-F10 | Save snapshot |
-| Ctrl+F1-F10 | Replay the snapshot |
-| 1-9 | Load a dungeons playthrough snapshot |
-| Ctrl+1-9 | Run a dungeons playthrough in turbo mode |
+Light falls out of the windows onto the lawn.
 
+<table>
+<tr><th>Before</th><th>After</th></tr>
+<tr>
+<td><img src="docs/screenshots/kakariko-before.png" width="305" alt="Kakariko in the evening, original 2D picture"></td>
+<td><img src="docs/screenshots/kakariko-after.jpg" width="474" alt="Kakariko in the evening, HD-2D picture"></td>
+</tr>
+</table>
 
-## License
+### Zora's waters
 
-This project is licensed under the MIT license. See 'LICENSE.txt' for details.
+Raised banks and moving water.
+
+<table>
+<tr><th>Before</th><th>After</th></tr>
+<tr>
+<td><img src="docs/screenshots/zora-before.png" width="305" alt="Zora's waters, original 2D picture"></td>
+<td><img src="docs/screenshots/zora-after.jpg" width="474" alt="Zora's waters, HD-2D picture"></td>
+</tr>
+</table>
+
+### Fire rod in a dungeon
+
+The flame lights up the room and throws sparks.
+
+<table>
+<tr><th>Before</th><th>After</th></tr>
+<tr>
+<td><img src="docs/screenshots/fire-rod-before.png" width="305" alt="Fire rod in a dungeon, original 2D picture"></td>
+<td><img src="docs/screenshots/fire-rod-after.jpg" width="474" alt="Fire rod in a dungeon, HD-2D picture"></td>
+</tr>
+</table>
+
+### Trinexx
+
+Bosses stand in a real room, and every head casts its own shadow.
+
+<table>
+<tr><th>Before</th><th>After</th></tr>
+<tr>
+<td><img src="docs/screenshots/trinexx-before.png" width="305" alt="Trinexx, original 2D picture"></td>
+<td><img src="docs/screenshots/trinexx-after.jpg" width="474" alt="Trinexx, HD-2D picture"></td>
+</tr>
+</table>
+
+<details>
+<summary><b>Settings used for the "After" pictures</b></summary>
+
+Taken at 1920x1080 with *Glow and depth* and *Effects* on, and these [picture filters](#picture-filters):
+
+| Filter | Value |
+| --- | --- |
+| Smoothing | HQ4X |
+| TV signal | Off |
+| Tube (CRT) | Curved |
+| CRT: Format | Whole picture |
+| CRT: Dot pattern | Strong |
+| Scanlines | Like the tube |
+| Grayscale | Off |
+| 3D resolution | 50% |
+
+The filters are off by default. The "Before" pictures are the original 2D view without any filter.
+
+</details>
+
+## Features
+
+- The whole world in 3D: overworld, caves, houses, dungeons and bosses
+- Light and shadows from torches, spells and bombs
+- Day and night, half an hour each, with a moving sun and moon
+- A mood of its own for every dungeon, and a boss camera
+- Title screen, world map, story scenes and credits in the new look
+- Ambient sound: wind, water, birds, crickets, echo in caves and dungeons
+- Quick item switching, controller rumble, support for MSU-1 music
+- A tube television (CRT) with curved glass and glowing dots, and picture filters like those of classic emulators
+- Settings menu inside the game, in English and German
+
+## What you need
+
+| | |
+| --- | --- |
+| **Mac** | Apple Silicon with macOS 26 or later for the ready-made package |
+| **Windows, Linux** | No ready-made package yet. You can [build it yourself](#building-it-yourself), but this has not been tested |
+| **Graphics** | OpenGL 3.3 |
+| **First start** | [Python 3](https://www.python.org/downloads/) and an internet connection, unless your package has a `prepare` folder |
+
+## Getting started
+
+1. Unpack the folder and start `zelda3`.
+   If macOS blocks it, open **System Settings → Privacy & Security** and choose **Open Anyway**.
+2. Drop your game file onto the window, or click to choose it. The game data is prepared once, on your computer. Nothing is uploaded.
+3. Play. Press **Esc** for the settings.
+
+## Controls
+
+| Key | SNES button | What it does |
+| --- | --- | --- |
+| Arrow keys | D-pad | Walk |
+| X | A | Lift, talk, dash |
+| Y | B | Sword |
+| A | Y | Use item |
+| S | X | World map |
+| C / V | L / R | Previous / next item |
+| Enter | Start | Item screen |
+| Right Shift | Select | Dungeon map, save |
+
+The defaults suit a German QWERTZ keyboard. On a QWERTY keyboard, set the sword to **Z** under **Esc → Keys**.
+
+Controllers work too, with the buttons in their SNES positions. Press the left stick to open the settings.
+
+| Key | |
+| --- | --- |
+| Esc | Settings |
+| H | Switch between 3D and 2D |
+| M | Glow and depth of field on / off |
+| E | Effects on / off |
+| F | Show the frame rate |
+| Shift+F1 … F10 | Save a snapshot |
+| F1 … F10 | Load a snapshot |
+| 1 … 9 | Load a snapshot too: 1 is the one from F2, 2 the one from F3 and so on |
+| P | Pause |
+| Tab | Fast forward |
+| Alt+Enter | Full screen |
+| Ctrl+Up / Ctrl+Down | Larger / smaller window |
+| Ctrl+R | Restart the game |
+| W / O | Cheats: refill life and magic / one more small key |
+
+Snapshots save the exact moment and are separate from the game's own save files. Everything is stored in the `saves` folder, so back that up if you move to a new version.
+
+## Settings
+
+Press **Esc**, or the left stick of a controller. The game pauses while the menu is open.
+Choose with up and down, change with left and right or **Enter**, go back with **Esc**. Everything is saved right away.
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| **3D view** | on | The 3D world. Off shows the original 2D picture. Same as **H** |
+| **Glow and depth** | off | Bright things glow, and what is near or far away gets a little blurry. Same as **M** |
+| **Effects** | on | Fog, weather and light moods, sparks, small animals and the special look of spells and weapons. Same as **E** |
+| **Day and night** | on | The light outside changes with the time. Off means it is always day |
+| **Time of day** | 10:00 | Moves the clock by one hour. A whole day takes one hour of play |
+| **Boss camera** | on | The camera moves closer to a boss, and strong hits shake the picture |
+| **Soft camera** | on | The camera follows Link with a slight delay instead of sticking to him |
+| **Picture filters...** | | Opens the [picture filters](#picture-filters) |
+| **Show frame rate** | off | Frames per second in the corner. Same as **F** |
+| **Full screen** | off | Same as **Alt+Enter** |
+| **Volume** | 100% | **Enter** mutes the sound and turns it back on |
+| **Sound of the place** | on | Wind, water, birds and crickets outside, echo in caves and dungeons |
+| **Own music** | on | Plays [your own tracks](#your-own-music) instead of the original music. Shows *No files* if there are none |
+| **Rumble** | on | Vibration of the controller |
+| **Switch items with L/R** | on | Changes the item without opening the item screen |
+| **Language of this menu** | your system | English or German. The language of the game itself does not change |
+| **Keys...** | | Gives every button of the game a new key. **Enter**, then press the key. Keys that are already taken are refused |
+| **Reset everything** | | Back to the defaults, including keys and picture filters. Language and full screen stay as they are |
+
+## Picture filters
+
+Under **Esc → Picture filters**. They work in 3D and in 2D, are off by default, and can all be combined.
+
+| Filter | Choices | What it does |
+| --- | --- | --- |
+| **Smoothing** | see below | Makes the edges of the pixel art smoother |
+| **TV signal** | Composite, S-Video, RGB, Monochrome | The cable between console and television, see below |
+| **Tube (CRT)** | Flat, Curved, Very curved | The screen of an old tube television, see below |
+| **CRT: Format** | Whole picture, 4:3 | 4:3 gives the 3D view the shape of an old television, with a dark frame at the sides |
+| **CRT: Dot pattern** | Strong, Fine | How clearly you see the glowing dots and lines. *Fine* is sharper and calmer |
+| **Scanlines** | 25%, 50%, Full | Dark lines across the picture. With the tube on, this sets how dark the gaps between its lines are |
+| **Grayscale** | on, off | Takes all colour out of the picture |
+| **TV: Saturation, Hue, Contrast, Brightness, Sharpness** | -10 to +10 | The knobs of the television. They only work while *TV signal* is on. **Enter** sets one back to 0 |
+| **3D resolution** | 100%, 75%, 50% | How finely the 3D world is drawn. Less is faster but softer |
+| **Reset filters** | | Turns all filters off and sets the 3D resolution back to 100% |
+
+### Tube (CRT)
+
+This redraws the picture the way a tube television did. A beam draws it line by line, neighbouring pixels melt together, and bright places glow wider than dark ones. The picture is made of small red, green and blue dots behind curved glass with round corners, and the dark frame mirrors it faintly.
+
+It looks best in a large window or in full screen on a high-resolution display. In a small window there is not enough room for the dots.
+
+### TV signal
+
+- **Composite:** the yellow plug. Colours bleed, and fine patterns get coloured edges
+- **S-Video:** cleaner, with slightly soft colours
+- **RGB:** the best cable of its time, only a little soft
+- **Monochrome:** a black and white television
+
+### Smoothing
+
+- **Interpolation, Bilinear:** blend neighbouring pixels. Simple and soft
+- **2xSaI, Super Eagle, Super 2xSaI:** the classics from the nineties. They follow slanted lines and round them off
+- **HQ2X, HQ3X, HQ4X:** find edges and redraw them smoothly. The higher the number, the finer the result
+
+In 3D these filters refine the drawings themselves, so the world stays sharp. They are modelled on the filters of ZSNES but written from scratch, so they look similar, not identical.
+
+### Looks to try
+
+| Look | Settings |
+| --- | --- |
+| **Your childhood bedroom** | Tube *Very curved*, format *4:3*, dot pattern *Strong*, TV signal *Composite* |
+| **A good television** | Tube *Curved*, dot pattern *Fine*, TV signal *RGB* |
+| **An old emulator** | Smoothing *2xSaI*, scanlines *25%*, 3D view off |
+| **Black and white** | Tube *Curved*, TV signal *Monochrome* |
+
+## Your own music
+
+Put MSU-1 tracks into the `msu` folder, named `alttp_msu-1.pcm`, `alttp_msu-2.pcm` and so on. They are found automatically. Where a track is missing, the original music plays. You can switch between the two with **Own music** in the [settings](#settings).
+
+## If something goes wrong
+
+- **It runs slowly:** set *3D resolution* to 75 % or 50 % under **Esc → Picture filters**, and turn off *Tube*, *TV signal* and *Glow and depth*.
+- **Your game file is refused:** it has to be the unmodified USA version.
+- **The first start fails:** check that Python 3 is installed and you are online. Details are in `first_start.log`.
+- **Too dark at night:** change the time of day, or turn day and night off in the settings.
+
+More options, such as widescreen for the 2D view and bug fixes for the original game, are in `zelda3.ini`.
+
+## Building it yourself
+
+You need SDL2, Python 3 and a C and C++17 compiler. On a Mac, `brew install sdl2` gets you SDL2.
+
+```
+make zelda3
+./zelda3
+```
+
+On Windows, use MSYS2 with the packages `make`, `mingw-w64-x86_64-gcc` and `mingw-w64-x86_64-SDL2`.
+
+`hd2d/package.sh` puts together a folder to pass on, without any game data.
+
+## Credits and license
+
+- [snesrev/zelda3](https://github.com/snesrev/zelda3): the reimplementation of the game that this mod is based on
+- [LakeSnes](https://github.com/elzo-d/LakeSnes) by elzo_d: graphics and sound emulation
+
+The code is under the MIT license, see [LICENSE.txt](LICENSE.txt).
+
+The Legend of Zelda is a trademark of Nintendo. This project is not affiliated with or endorsed by Nintendo. Please do not share game files or the prepared `zelda3_assets.dat`.

@@ -6,6 +6,7 @@
 #include "util.h"
 #include "glsl_shader.h"
 #include "config.h"
+#include "hd2d/hd2d.h"
 
 #define CODE(...) #__VA_ARGS__
 
@@ -40,7 +41,9 @@ static bool OpenGLRenderer_Init(SDL_Window *window) {
   SDL_GLContext context = SDL_GL_CreateContext(window);
   (void)context;
 
-  SDL_GL_SetSwapInterval(1);
+  // The main loop keeps the time. Waiting for the display as well would halve the
+  // speed of the game whenever a frame just misses a refresh.
+  SDL_GL_SetSwapInterval(g_config.disable_frame_delay ? 1 : 0);
   ogl_LoadFunctions();
 
   if (!g_opengl_es) {
@@ -210,6 +213,11 @@ static void OpenGLRenderer_EndDraw() {
   int viewport_x = (drawable_width - viewport_width) >> 1;
   int viewport_y = (viewport_height - viewport_height) >> 1;
 
+  Hd2d_CountPicture();
+  Hd2d_DrawNotice((unsigned *)g_screen_buffer, g_draw_width, g_draw_height, 16);
+  static bool was_3d;  // the 3D view shows the frame rate itself
+  if (!was_3d && g_draw_height > 40)
+    Hd2d_DrawFps((unsigned *)g_screen_buffer, g_draw_width, 4, g_draw_height - 19, 16);
   glBindTexture(GL_TEXTURE_2D, g_texture.gl_texture);
   if (g_draw_width == g_texture.width && g_draw_height == g_texture.height) {
     if (!g_opengl_es)
@@ -225,15 +233,27 @@ static void OpenGLRenderer_EndDraw() {
       glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, g_draw_width, g_draw_height, 0, GL_BGRA, GL_UNSIGNED_BYTE, g_screen_buffer);
   }
 
+  int filter = g_config.linear_filtering ? GL_LINEAR : GL_NEAREST;
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
+
+  was_3d = !g_opengl_es && Hd2d_Draw(g_texture.gl_texture, g_draw_width, g_draw_height, 0, drawable_width, drawable_height);
+  if (was_3d) {
+    SDL_GL_SwapWindow(g_window);
+    return;
+  }
+
+  if (!g_opengl_es && g_glsl_shader == NULL && Hd2d_DrawFlat(g_texture.gl_texture, g_draw_height, 0, drawable_width, drawable_height, viewport_x, viewport_y, viewport_width, viewport_height)) {
+    SDL_GL_SwapWindow(g_window);
+    return;
+  }
+
   glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
   glClear(GL_COLOR_BUFFER_BIT);
 
   if (g_glsl_shader == NULL) {
     glViewport(viewport_x, viewport_y, viewport_width, viewport_height);
     glUseProgram(g_program);
-    int filter = g_config.linear_filtering ? GL_LINEAR : GL_NEAREST;
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
     glBindVertexArray(g_VAO);
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
   } else {

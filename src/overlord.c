@@ -1,3 +1,4 @@
+#include "hd2d/scene.h"
 #include "overlord.h"
 #include "sprite.h"
 #include "misc.h"
@@ -77,6 +78,7 @@ void Overlord_SpawnBoulder() {  // 89b714
     sprite_floor[j] = 0;
     sprite_D[j] = 0;
     sprite_z[j] = 0;
+    Hd2d_BoulderStarts(j);
   }
 }
 

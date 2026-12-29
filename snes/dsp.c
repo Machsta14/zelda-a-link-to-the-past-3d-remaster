@@ -129,13 +129,21 @@ void dsp_saveload(Dsp *dsp, SaveLoadFunc *func, void *ctx) {
   func(ctx, &dsp->ram, sizeof(Dsp) - offsetof(Dsp, ram));
 }
 
+int16_t g_dsp_effects[534 * 2];  // the effects alone, without the music
+uint8_t g_dsp_effect_voices;     // one bit for each voice that plays one
+
 void dsp_cycle(Dsp* dsp) {
+  int effectL = 0, effectR = 0;
   int totalL = 0;
   int totalR = 0;
   for(int i = 0; i < 8; i++) {
     dsp_cycleChannel(dsp, i);
     totalL += (dsp->channel[i].sampleOut * dsp->channel[i].volumeL) >> 6;
     totalR += (dsp->channel[i].sampleOut * dsp->channel[i].volumeR) >> 6;
+    if (g_dsp_effect_voices >> i & 1) {
+      effectL += (dsp->channel[i].sampleOut * dsp->channel[i].volumeL) >> 6;
+      effectR += (dsp->channel[i].sampleOut * dsp->channel[i].volumeR) >> 6;
+    }
     totalL = totalL < -0x8000 ? -0x8000 : (totalL > 0x7fff ? 0x7fff : totalL); // clamp 16-bit
     totalR = totalR < -0x8000 ? -0x8000 : (totalR > 0x7fff ? 0x7fff : totalR); // clamp 16-bit
   }
@@ -151,6 +159,9 @@ void dsp_cycle(Dsp* dsp) {
   dsp_handleNoise(dsp);
   // put it in the samplebuffer, if space
   if (dsp->sampleOffset < 534) {
+    effectL = dsp->mute ? 0 : (effectL * dsp->masterVolumeL) >> 7, effectR = dsp->mute ? 0 : (effectR * dsp->masterVolumeR) >> 7;
+    g_dsp_effects[dsp->sampleOffset * 2] = effectL < -0x8000 ? -0x8000 : effectL > 0x7fff ? 0x7fff : effectL;
+    g_dsp_effects[dsp->sampleOffset * 2 + 1] = effectR < -0x8000 ? -0x8000 : effectR > 0x7fff ? 0x7fff : effectR;
     dsp->sampleBuffer[dsp->sampleOffset * 2] = totalL;
     dsp->sampleBuffer[dsp->sampleOffset * 2 + 1] = totalR;
     dsp->sampleOffset++;

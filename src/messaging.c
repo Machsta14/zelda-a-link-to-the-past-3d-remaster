@@ -1,4 +1,5 @@
 #include "messaging.h"
+#include "hd2d/stage.h"
 #include "zelda_rtl.h"
 #include "variables.h"
 #include "snes/snes_regs.h"
@@ -1507,6 +1508,7 @@ static void WorldMap_AddSprite(int spr, uint8 big, uint8 flags, uint8 ch, uint16
   }
   if (enhanced_features0 & kFeatures0_ExtendScreen64)
     big |= (x >> 8 & 1);
+  Hd2dStage_Marker(spr, big, flags, ch);
   SetOamPlain(&oam_buf[spr], x, y, ch, flags, big);
 }
 

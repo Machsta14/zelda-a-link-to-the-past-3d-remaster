@@ -1,3 +1,4 @@
+#include "hd2d/scene.h"
 #include "player_oam.h"
 #include "zelda_rtl.h"
 #include "variables.h"
@@ -759,7 +760,7 @@ void CalculateSwordHitBox() {  // 879e63
   player_oam_x_offset = kSwordOamXOffs[i];
 }
 
-void LinkOam_Main() {  // 8da18e
+static void LinkOam_MainInner() {  // 8da18e
   uint16 y_coord_backup = link_y_coord;
 
   if (submodule_index == 18 || submodule_index == 19) {
@@ -1105,6 +1106,9 @@ continue_after_set:
     int shadow_oam_pos = (!hide_shadow && link_visibility_status != 12) ?
         (scratch_0_var ? kShadow_oam_indexes_1 : kShadow_oam_indexes_0)[r4loc] >> 2 : -10;
 
+    if (link_cape_mode && link_visibility_status != 12)
+      Hd2d_KeepLink(sort_sprites_offset_into_oam_buffer >> 2);  // the 3D view shows him as if made of glass
+
     // This appears to hide link by setting the extended bits of the oam to hide them from the screen.
     // It doesn't really play well with the widescreen modes, so change how it's done.
     if (enhanced_features0 & kFeatures0_WidescreenVisualFixes) {
@@ -1287,3 +1291,9 @@ void LinkOam_CalculateXOffsetRelativeLink(uint8 x) {  // 8dafc0
   bit9_of_xcoord = (link_x_coord + (int8)x - BG2HOFS_copy2) >> 8 & 1;
 }
 
+
+void LinkOam_Main() {
+  Hd2d_BeginEntity(kHd2dOwner_Link, 0);
+  LinkOam_MainInner();
+  Hd2d_EndEntity();
+}

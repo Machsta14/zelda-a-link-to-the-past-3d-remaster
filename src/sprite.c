@@ -1,3 +1,4 @@
+#include "hd2d/scene.h"
 #include "sprite.h"
 #include "dungeon.h"
 #include "hud.h"
@@ -576,10 +577,12 @@ static int Overworld_AllocSprite(uint8 type) {
   int i = (type == 0x58) ? 4 :
           (type == 0xd0) ? 5 :
           (type == 0xeb || type == 0x53 || type  == 0xf3) ? 14 : 13;
+  const int last = i;
   for (; i >= 0; i--) {
     if (sprite_state[i] == 0 || sprite_type[i] == 0x41 && sprite_C[i] != 0)
       break;
   }
+  if (i < 0 && Hd2dFar_MakeRoom(last)) return Overworld_AllocSprite(type);
   return i;
 }
 
@@ -1115,13 +1118,16 @@ void Sprite_Main() {  // 868328
     ancilla_floor[3] = 0;
     ancilla_floor[4] = 0;
     Sprite_ProximityActivation();
+    Hd2dFar_WakeUp();
   }
   is_in_dark_world = (savegame_is_darkworld != 0);
   if (submodule_index == 0)
     drag_player_x = drag_player_y = 0;
   Oam_ResetRegionBases();
   Garnish_ExecuteUpperSlots();
+  Hd2d_BeginEntity(kHd2dOwner_Follower, 0);
   Follower_Main();
+  Hd2d_EndEntity();
   byte_7E0FB2 = flag_is_sprite_to_pick_up;
   flag_is_sprite_to_pick_up = 0;
   HIBYTE(dungmap_var8) = 0x80;
@@ -1211,9 +1217,12 @@ void Sprite_Get16BitCoords(int k) {  // 8684c1
 
 void Sprite_ExecuteSingle(int k) {  // 8684e2
   uint8 st = sprite_state[k];
+  Hd2d_BeginEntity(kHd2dOwner_Sprite, k);
   if (st != 0)
     Sprite_TimersAndOam(k);
   kSprite_ExecuteSingle[st](k);
+  if (st == 8) Hd2dFar_Ready(k);
+  Hd2d_EndEntity();
 }
 
 void Sprite_inactiveSprite(int k) {  // 868510
@@ -1843,8 +1852,8 @@ bool Sprite_PrepOamCoordOrDoubleRet(int k, PrepOamCoordsRet *ret) {  // 86e41e
   ret->r4 = 0;
   int xt = (enhanced_features0 & kFeatures0_ExtendScreen64) ? 0x40 : 0;
 
-  if ((uint16)(x + 0x40 + xt) >= (0x170 + xt * 2) ||
-      (uint16)(y + 0x40) >= 0x170 && !(sprite_flags4[k] & 0x20)) {
+  if (((uint16)(x + 0x40 + xt) >= (0x170 + xt * 2) ||
+      (uint16)(y + 0x40) >= 0x170 && !(sprite_flags4[k] & 0x20)) && !Hd2dFar_Moves(k)) {
     sprite_pause[k]++;
     if (!(sprite_defl_bits[k] & 0x80))
       Sprite_KillSelf(k);
@@ -3262,14 +3271,14 @@ void Garnish_ExecuteUpperSlots() {  // 89b08c
 
   if (garnish_active) {
     for (int i = 29; i >= 15; i--)
-      Garnish_ExecuteSingle(i);
+      Hd2d_BeginEntity(kHd2dOwner_Garnish, i), Garnish_ExecuteSingle(i), Hd2d_EndEntity();
   }
 }
 
 void Garnish_ExecuteLowerSlots() {  // 89b097
   if (garnish_active) {
     for (int i = 14; i >= 0; i--)
-      Garnish_ExecuteSingle(i);
+      Hd2d_BeginEntity(kHd2dOwner_Garnish, i), Garnish_ExecuteSingle(i), Hd2d_EndEntity();
   }
 }
 
@@ -3702,6 +3711,7 @@ void Sprite_ResetAll_noDisable() {  // 89c452
   sort_sprites_setting = 0;
   if (follower_indicator != 13)
     super_bomb_indicator_unk2 = 0xfe;
+  Hd2dFar_Forget();
   memset(sprite_where_in_room, 0, 0x1000);
   memset(overworld_sprite_was_loaded, 0, 0x200);
   memset(dungeon_room_history, 0xff, 8);
@@ -3805,7 +3815,7 @@ void Overworld_LoadProximaSpriteIfAlive(uint16 blk) {  // 89c739
   uint8 loadedmask = (0x80 >> (blk & 7));
   uint8 *loadedp = &overworld_sprite_was_loaded[blk >> 3];
 
-  if (*loadedp & loadedmask)
+  if (*loadedp & loadedmask || Hd2dFar_Waits(blk))
     return;
 
   if (sprite_to_spawn >= 0xf4) {
@@ -3947,8 +3957,9 @@ void ScatterDebris_Draw(int k, Point16U pt) {  // 89f198
 void Sprite_KillSelf(int k) {  // 89f1f8
   if (!(sprite_defl_bits[k] & 0x40) && player_is_indoors)
     return;
-  sprite_state[k] = 0;
   uint16 blk = sprite_N_word[k];
+  Hd2dFar_Leave(k, blk);
+  sprite_state[k] = 0;
   g_ram[0] = blk;  // Sprite_PrepOamCoordOrDoubleRet reads this!
   WORD(g_ram[1]) = (blk >> 3) + 0xef80; // Sprite_PrepOamCoordOrDoubleRet reads this!
   uint8 loadedmask = (0x80 >> (blk & 7));
