@@ -6,6 +6,7 @@ It plays exactly like the original. Press <kbd>H</kbd> at any time to switch bet
 </p>
 
 <p align="center">
+<a href="https://github.com/promptnpray/zelda-a-link-to-the-past-3d-remaster/releases/latest"><b>Download</b></a> ·
 <a href="#before-and-after">Screenshots</a> ·
 <a href="#features">Features</a> ·
 <a href="#getting-started">Getting started</a> ·
@@ -159,15 +160,24 @@ The filters are off by default. The "Before" pictures are the original 2D view w
 
 | | |
 | --- | --- |
-| **Mac** | Apple Silicon with macOS 26 or later for the ready-made package |
-| **Windows, Linux** | No ready-made package yet. You can [build it yourself](#building-it-yourself), but this has not been tested |
+| **Windows** | Windows 10 or 11, 64-bit |
+| **Mac** | macOS 11 or later, Apple Silicon or Intel |
+| **Linux** | 64-bit PC, a system from 2022 or later (Ubuntu 22.04, Debian 12, SteamOS 3) |
 | **Graphics** | OpenGL 3.3 |
-| **First start** | [Python 3](https://www.python.org/downloads/) and an internet connection, unless your package has a `prepare` folder |
+| **Game file** | Your own copy of the USA version, `.sfc` or `.smc` |
 
 ## Getting started
 
-1. Unpack the folder and start `zelda3`.
-   If macOS blocks it, open **System Settings → Privacy & Security** and choose **Open Anyway**.
+1. Download the package for your system from the [releases](https://github.com/promptnpray/zelda-a-link-to-the-past-3d-remaster/releases/latest) and unpack it. There is nothing to install or build.
+
+   | System | Package | Start |
+   | --- | --- | --- |
+   | **Windows** | `Windows-x86_64.zip` | `zelda3.exe` |
+   | **Mac**, M1 or later | `macOS-AppleSilicon.zip` | *Zelda 3 HD-2D* |
+   | **Mac** with Intel | `macOS-Intel.zip` | *Zelda 3 HD-2D* |
+   | **Linux** | `Linux-x86_64.tar.gz` | `./zelda3` in a terminal |
+
+   The programs are not signed, so your system warns you the first time. On Windows choose **More info → Run anyway**. On a Mac open **System Settings → Privacy & Security** and choose **Open Anyway**.
 2. Drop your game file onto the window, or click to choose it. The game data is prepared once, on your computer. Nothing is uploaded.
 3. Play. Press **Esc** for the settings.
 
@@ -283,13 +293,19 @@ In 3D these filters refine the drawings themselves, so the world stays sharp. Th
 
 ## Your own music
 
-Put MSU-1 tracks into the `msu` folder, named `alttp_msu-1.pcm`, `alttp_msu-2.pcm` and so on. They are found automatically. Where a track is missing, the original music plays. You can switch between the two with **Own music** in the [settings](#settings).
+Put MSU-1 tracks into the `msu` folder (see [where your files are](#where-your-files-are)), named `alttp_msu-1.pcm`, `alttp_msu-2.pcm` and so on. They are found automatically. Where a track is missing, the original music plays. You can switch between the two with **Own music** in the [settings](#settings).
+
+## Where your files are
+
+Saved games are in `saves`, your own music goes into `msu`, and `zelda3.ini` has more options. On Windows and Linux they are next to the game. On a Mac they are in `~/Library/Application Support/Zelda 3 HD-2D`: in the Finder choose **Go → Go to Folder** and paste that.
+
+To update, unpack the new package and copy `saves`, `msu` and `zelda3_assets.dat` over from the old folder. On a Mac just replace the app.
 
 ## If something goes wrong
 
 - **It runs slowly:** set *3D resolution* to 75 % or 50 % under **Esc → Picture filters**, and turn off *Tube*, *TV signal* and *Glow and depth*.
 - **Your game file is refused:** it has to be the unmodified USA version.
-- **The first start fails:** check that Python 3 is installed and you are online. Details are in `first_start.log`.
+- **The first start fails:** details are in `first_start.log`. If you built the game yourself, you need Python 3 and an internet connection for this step.
 - **Too dark at night:** change the time of day, or turn day and night off in the settings.
 
 More options, such as widescreen for the 2D view and bug fixes for the original game, are in `zelda3.ini`.
@@ -303,9 +319,9 @@ make zelda3
 ./zelda3
 ```
 
-On Windows, use MSYS2 with the packages `make`, `mingw-w64-x86_64-gcc` and `mingw-w64-x86_64-SDL2`.
+On Windows, use MSYS2 (UCRT64) with the packages `make`, `mingw-w64-ucrt-x86_64-gcc` and `mingw-w64-ucrt-x86_64-SDL2`.
 
-`hd2d/package.sh` puts together a folder to pass on, without any game data.
+`hd2d/package.sh` makes the package for your system, without any game data. GitHub runs it for all systems on every push.
 
 ## Credits and license
 

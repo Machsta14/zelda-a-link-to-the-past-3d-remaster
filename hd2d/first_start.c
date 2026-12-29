@@ -5,8 +5,37 @@
 #include "hd2d/first_start.h"
 #include "hd2d/settings.h"
 #ifdef _WIN32
-#define popen _popen
-#define pclose _pclose
+#include <windows.h>
+#include <io.h>
+#include <fcntl.h>
+#define PREPARE "prepare\\prepare.exe"
+
+// Like popen, but no black window opens for it.
+static HANDLE g_child;
+static FILE *Open(const char *what) {
+  static char command[9000];
+  snprintf(command, sizeof(command), "%s", what);
+  SECURITY_ATTRIBUTES shared = { sizeof(shared), NULL, TRUE };
+  HANDLE from, to;
+  if (!CreatePipe(&from, &to, &shared, 0)) return NULL;
+  SetHandleInformation(from, HANDLE_FLAG_INHERIT, 0);
+  STARTUPINFOA start = { .cb = sizeof(start), .dwFlags = STARTF_USESTDHANDLES, .hStdOutput = to, .hStdError = to };
+  PROCESS_INFORMATION child;
+  const BOOL ok = CreateProcessA(NULL, command, NULL, NULL, TRUE, CREATE_NO_WINDOW, NULL, NULL, &start, &child);
+  CloseHandle(to);
+  if (!ok) { CloseHandle(from); return NULL; }
+  CloseHandle(child.hThread), g_child = child.hProcess;
+  return _fdopen(_open_osfhandle((intptr_t)from, _O_RDONLY | _O_TEXT), "r");
+}
+static int Close(FILE *f) {
+  DWORD code = 1;
+  fclose(f), WaitForSingleObject(g_child, INFINITE), GetExitCodeProcess(g_child, &code), CloseHandle(g_child);
+  return (int)code;
+}
+#else
+#define PREPARE "prepare/prepare"
+#define Open(command) popen(command, "r")
+#define Close pclose
 #endif
 
 static const char kData[] = "zelda3_assets.dat";
@@ -93,10 +122,10 @@ static int Choose(void *unused) {
 #else
   const char *command = "zenity --file-selection --title='Zelda: A Link to the Past (USA)' 2>/dev/null || kdialog --getopenfilename 2>/dev/null";
 #endif
-  FILE *p = popen(command, "r");
+  FILE *p = Open(command);
   if (p) {
     if (!fgets(g_choice, sizeof(g_choice), p)) g_choice[0] = 0;
-    pclose(p);
+    Close(p);
     g_choice[strcspn(g_choice, "\r\n")] = 0;
   }
   SDL_AtomicSet(&g_busy, 0);
@@ -106,17 +135,20 @@ static int Choose(void *unused) {
 // Makes the data. In a finished package there is a program for it, else Python does it.
 static char g_last[200];
 static int Make(void *path) {
-  char quoted[4096], command[9000], line[512];
+  char quoted[4096], own[2048] = "", program[4096], command[9000], line[512];
   Quote(quoted, sizeof(quoted), path);
+  char *base = SDL_GetBasePath();  // beside the game, or inside the app of a Mac
+  if (base) snprintf(own, sizeof(own), "%.*s" PREPARE, (int)(sizeof(own) - sizeof(PREPARE)), base), SDL_free(base);
+  Quote(program, sizeof(program), own);
 #ifdef _WIN32
-  if (Exists("prepare\\prepare.exe")) snprintf(command, sizeof(command), "\"prepare\\prepare.exe %s 2>&1\"", quoted);
-  else snprintf(command, sizeof(command), "\"python hd2d\\prepare.py %s 2>&1\"", quoted);
+  if (Exists(own)) snprintf(command, sizeof(command), "%s %s", program, quoted);
+  else snprintf(command, sizeof(command), "python hd2d\\prepare.py %s", quoted);
 #else
-  if (Exists("prepare/prepare")) snprintf(command, sizeof(command), "./prepare/prepare %s 2>&1", quoted);
+  if (Exists(own)) snprintf(command, sizeof(command), "%s %s 2>&1", program, quoted);
   else snprintf(command, sizeof(command), "PATH=\"$PATH:/opt/homebrew/bin:/usr/local/bin\" python3 hd2d/prepare.py %s 2>&1", quoted);
 #endif
   g_last[0] = 0;
-  FILE *p = popen(command, "r"), *log = fopen("first_start.log", "w");
+  FILE *p = Open(command), *log = fopen("first_start.log", "w");
   int code = 1;
   if (p) {
     while (fgets(line, sizeof(line), p)) {
@@ -124,7 +156,7 @@ static int Make(void *path) {
       line[strcspn(line, "\r\n")] = 0;
       if (line[0]) snprintf(g_last, sizeof(g_last), "%.*s", (int)sizeof(g_last) - 1, line);  // only its beginning is shown
     }
-    code = pclose(p);
+    code = Close(p);
   }
   if (log) fclose(log);
   SDL_AtomicSet(&g_result, code == 0 && Exists(kData) ? 1 : 2);

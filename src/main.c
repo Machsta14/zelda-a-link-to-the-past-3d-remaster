@@ -943,6 +943,29 @@ static void LoadAssets() {
 // Go some steps up and find zelda3.ini
 static void SwitchDirectory() {
   char buf[4096];
+#ifdef __APPLE__
+  // An app must not write into itself. Its files lie in the user's Library.
+  char *inside = SDL_GetBasePath();
+  if (inside && strstr(inside, ".app/Contents/")) {
+    char *home = SDL_GetPrefPath("", "Zelda 3 HD-2D");
+    if (home && chdir(home) == 0) {
+      mkdir("saves", 0755), mkdir("msu", 0755);
+      FILE *to = fopen("zelda3.ini", "rb");
+      if (!to) {
+        snprintf(buf, sizeof(buf), "%szelda3.ini", inside);
+        FILE *from = fopen(buf, "rb");
+        if (from && (to = fopen("zelda3.ini", "wb")) != NULL)
+          for (size_t n; (n = fread(buf, 1, sizeof(buf), from)) != 0;) fwrite(buf, 1, n, to);
+        if (from) fclose(from);
+      }
+      if (to) fclose(to);
+      SDL_free(home), SDL_free(inside);
+      return;
+    }
+    SDL_free(home);
+  }
+  SDL_free(inside);
+#endif
   if (!getcwd(buf, sizeof(buf) - 32))
     return;
   size_t pos = strlen(buf);

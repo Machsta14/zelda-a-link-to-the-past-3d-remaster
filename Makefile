@@ -9,6 +9,7 @@ CFLAGS:=${CFLAGS} $(shell sdl2-config --cflags) -DSYSTEM_VOLUME_MIXER_AVAILABLE=
 ifeq (${OS},Windows_NT)
     WINDRES:=windres
     RES:=zelda3.res
+    CFLAGS:=${CFLAGS} -D_USE_MATH_DEFINES
     SDLFLAGS:=-Wl,-Bstatic $(shell sdl2-config --static-libs)
 else
     SDLFLAGS:=$(shell sdl2-config --libs) -lm

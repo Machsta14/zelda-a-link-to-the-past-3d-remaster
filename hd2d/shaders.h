@@ -2,16 +2,16 @@
 namespace hd2d {
 
 // The strong lights of a spell, each with a shadow map seen from above. Places in pixels of the map.
-#define HD2D_KEYS_GLSL R"(
-uniform int uKeys; uniform vec4 uKey[4]; uniform vec3 uKeyColour[4]; uniform mat4 uKeyMat[4]; uniform sampler2DArrayShadow uKeyShadow;
-float keySeen(int i, vec3 p) {
-  vec4 q = uKeyMat[i] * vec4(p.x, p.y * 1.22, p.z, 1);
-  if (q.w < 4.0) return -1.0;  // as high as the light itself, nobody knows
-  vec3 s = q.xyz / q.w * 0.5 + 0.5;
-  if (any(lessThan(s.xy, vec2(0))) || any(greaterThan(s.xy, vec2(1)))) return -1.0;
-  return texture(uKeyShadow, vec4(s.xy, float(i), s.z));
-}
-)"
+#define HD2D_KEYS_GLSL \
+  "\n" \
+  "uniform int uKeys; uniform vec4 uKey[4]; uniform vec3 uKeyColour[4]; uniform mat4 uKeyMat[4]; uniform sampler2DArrayShadow uKeyShadow;\n" \
+  "float keySeen(int i, vec3 p) {\n" \
+  "  vec4 q = uKeyMat[i] * vec4(p.x, p.y * 1.22, p.z, 1);\n" \
+  "  if (q.w < 4.0) return -1.0;  // as high as the light itself, nobody knows\n" \
+  "  vec3 s = q.xyz / q.w * 0.5 + 0.5;\n" \
+  "  if (any(lessThan(s.xy, vec2(0))) || any(greaterThan(s.xy, vec2(1)))) return -1.0;\n" \
+  "  return texture(uKeyShadow, vec4(s.xy, float(i), s.z));\n" \
+  "}\n"
 static const char kShadowVs[] = R"(#version 330 core
 layout(location=0) in vec3 aPos; layout(location=1) in vec2 aUv; layout(location=3) in float aMat; layout(location=4) in float aLean;
 uniform mat4 uLight; uniform float uStretch;

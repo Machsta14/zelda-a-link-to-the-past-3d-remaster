@@ -1,6 +1,6 @@
 # Makes zelda3_assets.dat from the player's own ROM:  python3 hd2d/prepare.py <ROM>
 # Called by the game at its first start. Nothing leaves this computer.
-import os, subprocess, sys
+import os, shutil, subprocess, sys, tempfile
 
 def run(folder, rom):
     tool = os.path.join(folder, 'assets', 'restool.py')
@@ -34,7 +34,16 @@ def main():
             print('Loading Pillow and PyYAML ...', flush=True)
             subprocess.check_call([python, '-m', 'pip', 'install', '--disable-pip-version-check', '-r', os.path.join(folder, 'requirements.txt')])
         sys.exit(subprocess.call([python, os.path.abspath(__file__), rom]))
-    run(folder, rom)
+    if frozen:  # the finished program carries the tools in it. What they leave behind is not needed afterwards.
+        target = os.path.join(os.getcwd(), 'zelda3_assets.dat')
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as work:
+            for name in ('assets', 'other'):
+                shutil.copytree(os.path.join(sys._MEIPASS, name), os.path.join(work, name))
+            run(work, rom)
+            os.chdir(os.path.dirname(target))
+            shutil.move(os.path.join(work, 'zelda3_assets.dat'), target)
+    else:
+        run(folder, rom)
     print('done')
 
 main()

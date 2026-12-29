@@ -3,108 +3,108 @@
 // look of an old television, which comes last over the whole picture.
 
 // Every pixel of a drawing is divided into 2 x 2, 3 x 3 or 4 x 4 smaller ones. uRefine: see Hd2dPrefs.refine.
-#define HD2D_REFINE_GLSL R"(
-uniform int uRefine;
-vec4 rfAt(sampler2D t, ivec2 p, vec4 lim) {  // colours are weighted with their cover
-  vec4 c = texelFetch(t, clamp(p, ivec2(lim.xy), ivec2(lim.zw) - 1), 0);
-  return vec4(c.rgb * c.a, c.a);
-}
-bool rfSame(vec4 a, vec4 b) { return all(lessThan(abs(a - b), vec4(0.012))); }
-// Close enough for the eye: brightness counts far more than the tint.
-bool rfLike(vec4 a, vec4 b) {
-  vec3 d = a.rgb - b.rgb;
-  return abs(a.a - b.a) < 0.3 && abs(dot(d, vec3(0.299, 0.587, 0.114))) < 0.13 && abs(dot(d, vec3(-0.169, -0.331, 0.5))) < 0.05 && abs(dot(d, vec3(0.5, -0.419, -0.081))) < 0.05;
-}
-// Four pixels a b / c d cross in two colours, a = d and b = c. Which of them is the line and which the ground? The rarer one is the line.
-bool rfRare(sampler2D t, ivec2 i, vec4 a, vec4 b, vec4 lim) {
-  int na = 0, nb = 0;
-  for (int k = 0; k < 8; k++) {
-    ivec2 o = k == 0 ? ivec2(0, -1) : k == 1 ? ivec2(1, -1) : k == 2 ? ivec2(-1, 0) : k == 3 ? ivec2(2, 0) : k == 4 ? ivec2(-1, 1) : k == 5 ? ivec2(2, 1) : k == 6 ? ivec2(0, 2) : ivec2(1, 2);
-    vec4 n = rfAt(t, i + o, lim);
-    if (rfSame(n, a)) na++;
-    if (rfSame(n, b)) nb++;
-  }
-  return na <= nb;
-}
-// 2 x 2: lines at an angle are carried on, all else between two pixels becomes their mixture.
-vec4 rfScale(sampler2D t, vec2 p, vec4 lim) {
-  ivec2 i = ivec2(floor(p));
-  vec2 f = fract(p);
-  int kind = uRefine - 3;
-  if (kind == 0) {  // the pixel itself, the half steps to the right and below, and the one across
-    vec4 a = rfAt(t, i, lim), b = rfAt(t, i + ivec2(1, 0), lim), c = rfAt(t, i + ivec2(0, 1), lim), d = rfAt(t, i + ivec2(1, 1), lim);
-    bool right = f.x >= 0.5, down = f.y >= 0.5, ad = rfSame(a, d), bc = rfSame(b, c);
-    if (!right && !down) return a;
-    if (right && down) {
-      if (ad && bc) return rfRare(t, i, a, b, lim) ? a : b;
-      return ad ? a : bc ? b : (a + b + c + d) * 0.25;
-    }
-    // On the way to one neighbour: when the line runs on over there, the half step belongs to it.
-    vec4 to = right ? b : c;
-    ivec2 on = right ? ivec2(1, 0) : ivec2(0, 1), side = on.yx;
-    if (rfSame(a, to)) return a;
-    bool mine = rfSame(a, rfAt(t, i + on + side, lim)) && rfSame(a, rfAt(t, i + on - side, lim)) && !rfSame(a, rfAt(t, i + on * 2, lim));
-    bool its = rfSame(to, rfAt(t, i + side, lim)) && rfSame(to, rfAt(t, i - side, lim)) && !rfSame(to, rfAt(t, i - on, lim));
-    return mine && !its ? a : its && !mine ? to : (a + to) * 0.5;
-  }
-  // The other two look at the four pixels around the nearest corner, so everything is mixed, one of them more than the other.
-  ivec2 o = ivec2(f.x < 0.5 ? -1 : 1, f.y < 0.5 ? -1 : 1);
-  vec4 e = rfAt(t, i, lim), h = rfAt(t, i + ivec2(o.x, 0), lim), v = rfAt(t, i + ivec2(0, o.y), lim), d = rfAt(t, i + o, lim);
-  bool hv = rfSame(h, v), ed = rfSame(e, d);
-  if (hv && ed) {
-    if (rfSame(e, h)) return e;
-    return rfRare(t, i + min(o, ivec2(0)), e, h, lim) ? e : (e + h) * 0.5;
-  }
-  if (hv) return kind == 1 ? (e + h) * 0.5 : e * 0.375 + h * 0.625;   // a corner between two pixels of one line is filled
-  if (ed) return kind == 1 ? e : e * 0.75 + (h + v) * 0.125;
-  return kind == 1 ? e * 0.75 + (h + v) * 0.125 : e * 0.5 + (h + v) * 0.1875 + d * 0.125;
-}
-// 2 x 2, 3 x 3 or 4 x 4: looks for the edge that runs through the pixel, level, upright, at 45 degrees or half as steep,
-// and cuts the pixel along it. Colours that are close to each other flow into each other.
-vec4 rfEdges(sampler2D t, vec2 p, float n, vec4 lim) {
-  ivec2 i = ivec2(floor(p));
-  vec2 f = (floor(fract(p) * n) + 0.5) / n;
-  ivec2 o = ivec2(f.x < 0.5 ? -1 : 1, f.y < 0.5 ? -1 : 1);
-  vec2 q = abs(f - 0.5) + 0.5;  // from the middle of the pixel (0.5) to the corner (1)
-  if (abs(f.x - 0.5) < 0.01 && abs(f.y - 0.5) < 0.01) return rfAt(t, i, lim);
-  vec4 e = rfAt(t, i, lim), h = rfAt(t, i + ivec2(o.x, 0), lim), v = rfAt(t, i + ivec2(0, o.y), lim), d = rfAt(t, i + o, lim);
-  bool eh = rfLike(e, h), ev = rfLike(e, v), ed = rfLike(e, d);
-  if (!eh && !ev && rfLike(h, v)) {
-    bool cut = true;
-    if (ed) cut = !rfRare(t, i + min(o, ivec2(0)), e, h, lim);
-    else {  // the corner of something large and square stays a corner
-      vec4 h2 = rfAt(t, i + ivec2(o.x, -o.y), lim), v2 = rfAt(t, i + ivec2(-o.x, o.y), lim);
-      vec4 h3 = rfAt(t, i + ivec2(0, -o.y), lim), v3 = rfAt(t, i + ivec2(-o.x, 0), lim);
-      vec4 h4 = rfAt(t, i + ivec2(0, -2 * o.y), lim), v4 = rfAt(t, i + ivec2(-2 * o.x, 0), lim);
-      if (rfLike(h2, h) && rfLike(v2, v) && rfLike(h3, e) && rfLike(v3, e) && rfLike(h4, e) && rfLike(v4, e)
-          && rfLike(rfAt(t, i + ivec2(o.x, -2 * o.y), lim), h) && rfLike(rfAt(t, i + ivec2(-2 * o.x, o.y), lim), v)) cut = false;
-    }
-    if (cut) {
-      bool flat_ = rfLike(v, rfAt(t, i + ivec2(-o.x, o.y), lim)) && !rfLike(h, rfAt(t, i + ivec2(o.x, -o.y), lim));
-      bool steep = rfLike(h, rfAt(t, i + ivec2(o.x, -o.y), lim)) && !rfLike(v, rfAt(t, i + ivec2(-o.x, o.y), lim));
-      float over = flat_ ? q.y + 0.5 * q.x - 1.2 : steep ? q.x + 0.5 * q.y - 1.2 : q.x + q.y - 1.5;
-      float cover = clamp(over * n * 0.7 + 0.5, 0.0, 1.0);
-      return mix(e, (h + v) * 0.5, cover);
-    }
-    return e;
-  }
-  vec2 w = q - 0.5;
-  vec4 hh = eh ? h : e, vv = ev ? v : e, dd = ed ? d : eh ? h : ev ? v : e;
-  return mix(mix(e, hh, w.x), mix(vv, dd, w.x), w.y);
-}
-// p in pixels of the drawing, only those inside of lim belong to it. Gives colours weighted with their cover.
-vec4 refine(sampler2D t, vec2 p, vec4 lim) {
-  vec4 own = rfAt(t, ivec2(floor(p)), lim), c;
-  if (own.a > 0.9 && own.a < 0.998) return own;  // a mark, no drawing
-  if (uRefine < 3) {
-    vec2 at = uRefine == 1 ? floor(p * 2.0) * 0.5 : p - 0.5;  // the pixels and the half steps between them, or without steps
-    ivec2 b = ivec2(floor(at));
-    vec2 f = fract(at);
-    c = mix(mix(rfAt(t, b, lim), rfAt(t, b + ivec2(1, 0), lim), f.x), mix(rfAt(t, b + ivec2(0, 1), lim), rfAt(t, b + ivec2(1, 1), lim), f.x), f.y);
-  } else c = uRefine < 6 ? rfScale(t, p, lim) : rfEdges(t, p, float(uRefine - 4), lim);
-  return c.a > 0.9 ? c / c.a : c;
-}
-)"
+#define HD2D_REFINE_GLSL \
+  "\n" \
+  "uniform int uRefine;\n" \
+  "vec4 rfAt(sampler2D t, ivec2 p, vec4 lim) {  // colours are weighted with their cover\n" \
+  "  vec4 c = texelFetch(t, clamp(p, ivec2(lim.xy), ivec2(lim.zw) - 1), 0);\n" \
+  "  return vec4(c.rgb * c.a, c.a);\n" \
+  "}\n" \
+  "bool rfSame(vec4 a, vec4 b) { return all(lessThan(abs(a - b), vec4(0.012))); }\n" \
+  "// Close enough for the eye: brightness counts far more than the tint.\n" \
+  "bool rfLike(vec4 a, vec4 b) {\n" \
+  "  vec3 d = a.rgb - b.rgb;\n" \
+  "  return abs(a.a - b.a) < 0.3 && abs(dot(d, vec3(0.299, 0.587, 0.114))) < 0.13 && abs(dot(d, vec3(-0.169, -0.331, 0.5))) < 0.05 && abs(dot(d, vec3(0.5, -0.419, -0.081))) < 0.05;\n" \
+  "}\n" \
+  "// Four pixels a b / c d cross in two colours, a = d and b = c. Which of them is the line and which the ground? The rarer one is the line.\n" \
+  "bool rfRare(sampler2D t, ivec2 i, vec4 a, vec4 b, vec4 lim) {\n" \
+  "  int na = 0, nb = 0;\n" \
+  "  for (int k = 0; k < 8; k++) {\n" \
+  "    ivec2 o = k == 0 ? ivec2(0, -1) : k == 1 ? ivec2(1, -1) : k == 2 ? ivec2(-1, 0) : k == 3 ? ivec2(2, 0) : k == 4 ? ivec2(-1, 1) : k == 5 ? ivec2(2, 1) : k == 6 ? ivec2(0, 2) : ivec2(1, 2);\n" \
+  "    vec4 n = rfAt(t, i + o, lim);\n" \
+  "    if (rfSame(n, a)) na++;\n" \
+  "    if (rfSame(n, b)) nb++;\n" \
+  "  }\n" \
+  "  return na <= nb;\n" \
+  "}\n" \
+  "// 2 x 2: lines at an angle are carried on, all else between two pixels becomes their mixture.\n" \
+  "vec4 rfScale(sampler2D t, vec2 p, vec4 lim) {\n" \
+  "  ivec2 i = ivec2(floor(p));\n" \
+  "  vec2 f = fract(p);\n" \
+  "  int kind = uRefine - 3;\n" \
+  "  if (kind == 0) {  // the pixel itself, the half steps to the right and below, and the one across\n" \
+  "    vec4 a = rfAt(t, i, lim), b = rfAt(t, i + ivec2(1, 0), lim), c = rfAt(t, i + ivec2(0, 1), lim), d = rfAt(t, i + ivec2(1, 1), lim);\n" \
+  "    bool right = f.x >= 0.5, down = f.y >= 0.5, ad = rfSame(a, d), bc = rfSame(b, c);\n" \
+  "    if (!right && !down) return a;\n" \
+  "    if (right && down) {\n" \
+  "      if (ad && bc) return rfRare(t, i, a, b, lim) ? a : b;\n" \
+  "      return ad ? a : bc ? b : (a + b + c + d) * 0.25;\n" \
+  "    }\n" \
+  "    // On the way to one neighbour: when the line runs on over there, the half step belongs to it.\n" \
+  "    vec4 to = right ? b : c;\n" \
+  "    ivec2 on = right ? ivec2(1, 0) : ivec2(0, 1), side = on.yx;\n" \
+  "    if (rfSame(a, to)) return a;\n" \
+  "    bool mine = rfSame(a, rfAt(t, i + on + side, lim)) && rfSame(a, rfAt(t, i + on - side, lim)) && !rfSame(a, rfAt(t, i + on * 2, lim));\n" \
+  "    bool its = rfSame(to, rfAt(t, i + side, lim)) && rfSame(to, rfAt(t, i - side, lim)) && !rfSame(to, rfAt(t, i - on, lim));\n" \
+  "    return mine && !its ? a : its && !mine ? to : (a + to) * 0.5;\n" \
+  "  }\n" \
+  "  // The other two look at the four pixels around the nearest corner, so everything is mixed, one of them more than the other.\n" \
+  "  ivec2 o = ivec2(f.x < 0.5 ? -1 : 1, f.y < 0.5 ? -1 : 1);\n" \
+  "  vec4 e = rfAt(t, i, lim), h = rfAt(t, i + ivec2(o.x, 0), lim), v = rfAt(t, i + ivec2(0, o.y), lim), d = rfAt(t, i + o, lim);\n" \
+  "  bool hv = rfSame(h, v), ed = rfSame(e, d);\n" \
+  "  if (hv && ed) {\n" \
+  "    if (rfSame(e, h)) return e;\n" \
+  "    return rfRare(t, i + min(o, ivec2(0)), e, h, lim) ? e : (e + h) * 0.5;\n" \
+  "  }\n" \
+  "  if (hv) return kind == 1 ? (e + h) * 0.5 : e * 0.375 + h * 0.625;   // a corner between two pixels of one line is filled\n" \
+  "  if (ed) return kind == 1 ? e : e * 0.75 + (h + v) * 0.125;\n" \
+  "  return kind == 1 ? e * 0.75 + (h + v) * 0.125 : e * 0.5 + (h + v) * 0.1875 + d * 0.125;\n" \
+  "}\n" \
+  "// 2 x 2, 3 x 3 or 4 x 4: looks for the edge that runs through the pixel, level, upright, at 45 degrees or half as steep,\n" \
+  "// and cuts the pixel along it. Colours that are close to each other flow into each other.\n" \
+  "vec4 rfEdges(sampler2D t, vec2 p, float n, vec4 lim) {\n" \
+  "  ivec2 i = ivec2(floor(p));\n" \
+  "  vec2 f = (floor(fract(p) * n) + 0.5) / n;\n" \
+  "  ivec2 o = ivec2(f.x < 0.5 ? -1 : 1, f.y < 0.5 ? -1 : 1);\n" \
+  "  vec2 q = abs(f - 0.5) + 0.5;  // from the middle of the pixel (0.5) to the corner (1)\n" \
+  "  if (abs(f.x - 0.5) < 0.01 && abs(f.y - 0.5) < 0.01) return rfAt(t, i, lim);\n" \
+  "  vec4 e = rfAt(t, i, lim), h = rfAt(t, i + ivec2(o.x, 0), lim), v = rfAt(t, i + ivec2(0, o.y), lim), d = rfAt(t, i + o, lim);\n" \
+  "  bool eh = rfLike(e, h), ev = rfLike(e, v), ed = rfLike(e, d);\n" \
+  "  if (!eh && !ev && rfLike(h, v)) {\n" \
+  "    bool cut = true;\n" \
+  "    if (ed) cut = !rfRare(t, i + min(o, ivec2(0)), e, h, lim);\n" \
+  "    else {  // the corner of something large and square stays a corner\n" \
+  "      vec4 h2 = rfAt(t, i + ivec2(o.x, -o.y), lim), v2 = rfAt(t, i + ivec2(-o.x, o.y), lim);\n" \
+  "      vec4 h3 = rfAt(t, i + ivec2(0, -o.y), lim), v3 = rfAt(t, i + ivec2(-o.x, 0), lim);\n" \
+  "      vec4 h4 = rfAt(t, i + ivec2(0, -2 * o.y), lim), v4 = rfAt(t, i + ivec2(-2 * o.x, 0), lim);\n" \
+  "      if (rfLike(h2, h) && rfLike(v2, v) && rfLike(h3, e) && rfLike(v3, e) && rfLike(h4, e) && rfLike(v4, e)\n" \
+  "          && rfLike(rfAt(t, i + ivec2(o.x, -2 * o.y), lim), h) && rfLike(rfAt(t, i + ivec2(-2 * o.x, o.y), lim), v)) cut = false;\n" \
+  "    }\n" \
+  "    if (cut) {\n" \
+  "      bool flat_ = rfLike(v, rfAt(t, i + ivec2(-o.x, o.y), lim)) && !rfLike(h, rfAt(t, i + ivec2(o.x, -o.y), lim));\n" \
+  "      bool steep = rfLike(h, rfAt(t, i + ivec2(o.x, -o.y), lim)) && !rfLike(v, rfAt(t, i + ivec2(-o.x, o.y), lim));\n" \
+  "      float over = flat_ ? q.y + 0.5 * q.x - 1.2 : steep ? q.x + 0.5 * q.y - 1.2 : q.x + q.y - 1.5;\n" \
+  "      float cover = clamp(over * n * 0.7 + 0.5, 0.0, 1.0);\n" \
+  "      return mix(e, (h + v) * 0.5, cover);\n" \
+  "    }\n" \
+  "    return e;\n" \
+  "  }\n" \
+  "  vec2 w = q - 0.5;\n" \
+  "  vec4 hh = eh ? h : e, vv = ev ? v : e, dd = ed ? d : eh ? h : ev ? v : e;\n" \
+  "  return mix(mix(e, hh, w.x), mix(vv, dd, w.x), w.y);\n" \
+  "}\n" \
+  "// p in pixels of the drawing, only those inside of lim belong to it. Gives colours weighted with their cover.\n" \
+  "vec4 refine(sampler2D t, vec2 p, vec4 lim) {\n" \
+  "  vec4 own = rfAt(t, ivec2(floor(p)), lim), c;\n" \
+  "  if (own.a > 0.9 && own.a < 0.998) return own;  // a mark, no drawing\n" \
+  "  if (uRefine < 3) {\n" \
+  "    vec2 at = uRefine == 1 ? floor(p * 2.0) * 0.5 : p - 0.5;  // the pixels and the half steps between them, or without steps\n" \
+  "    ivec2 b = ivec2(floor(at));\n" \
+  "    vec2 f = fract(at);\n" \
+  "    c = mix(mix(rfAt(t, b, lim), rfAt(t, b + ivec2(1, 0), lim), f.x), mix(rfAt(t, b + ivec2(0, 1), lim), rfAt(t, b + ivec2(1, 1), lim), f.x), f.y);\n" \
+  "  } else c = uRefine < 6 ? rfScale(t, p, lim) : rfEdges(t, p, float(uRefine - 4), lim);\n" \
+  "  return c.a > 0.9 ? c / c.a : c;\n" \
+  "}\n"
 
 #ifdef HD2D_FILTERS_CODE
 // The original picture, refined.
