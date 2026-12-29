@@ -148,6 +148,7 @@ The filters are off by default. The "Before" pictures are the original 2D view w
 
 - The whole world in 3D: overworld, caves, houses, dungeons and bosses
 - Light and shadows from torches, spells and bombs
+- Soft reflections in water, and puddles when it rains
 - Day and night, half an hour each, with a moving sun and moon
 - A mood of its own for every dungeon, and a boss camera
 - Title screen, world map, story scenes and credits in the new look
@@ -227,7 +228,7 @@ Choose with up and down, change with left and right or **Enter**, go back with *
 | **3D view** | on | The 3D world. Off shows the original 2D picture. Same as **H** |
 | **Camera angle** | 41 degrees | How steeply the camera looks down: 30 (low, you see far ahead) to 55 (almost from above, like the original). The picture follows while you change it, Enter goes back to 41 |
 | **Glow and depth** | off | Bright things glow, and what is near or far away gets a little blurry. Same as **M** |
-| **Effects** | on | Fog, weather and light moods, sparks, small animals and the special look of spells and weapons. Same as **E** |
+| **Effects** | on | Fog, weather and light moods, reflections in water and puddles, sparks, small animals and the special look of spells and weapons. Same as **E** |
 | **Day and night** | on | The light outside changes with the time. Off means it is always day |
 | **Time of day** | 10:00 | Moves the clock by one hour. A whole day takes one hour of play |
 | **Boss camera** | on | The camera moves closer to a boss, and strong hits shake the picture |
@@ -246,7 +247,7 @@ Choose with up and down, change with left and right or **Enter**, go back with *
 
 ## Picture filters
 
-Under **Esc → Picture filters**. They work in 3D and in 2D, are off by default, and can all be combined.
+Under **Esc → Picture filters**. The menu shrinks to a small bar at the edge that says what each filter does, so you see the change right away. They work in 3D and in 2D, are off by default, and can all be combined.
 
 | Filter | Choices | What it does |
 | --- | --- | --- |

@@ -349,6 +349,7 @@ void Dungeon_LoadAttributeTable();
 typedef struct RoomData {
   uint16 words[64 * 64];
   uint8 attr[64 * 64], low[64 * 64];
+  uint16 under[64 * 64];
   int number, group;
   bool early;  // its collision types are not ready yet
   uint8 pipe[64 * 64];
@@ -472,13 +473,68 @@ static int MaidenOfCrystal(void) {
   for (int k = 0; k < 16 && player_is_indoors; k++) if (sprite_type[k] == 0xab && sprite_state[k]) return k;
   return -1;
 }
-static bool InCrystalScene(void) { return main_module_index == 7 && submodule_index == 0x18 && subsubmodule_index > 0 ? true : MaidenOfCrystal() >= 0; }
+static bool InCrystalScene(void) {
+  if (main_module_index == 22) return true;  // she and the crystal are gone, he raises his sword in the dark
+  return (main_module_index == 7 && submodule_index == 0x18 && subsubmodule_index > 0) || MaidenOfCrystal() >= 0;
+}
+
+// The room the picture shows. Once the prize of a boss is taken the game already names the room it will leave
+// the dungeon from, while Link still stands in the old one and raises his sword.
+static int RoomHere(void) {
+  const bool won = main_module_index == 19 || main_module_index == 22;
+  return won ? (link_y_coord >> 9) << 4 | (link_x_coord >> 9 & 15) : dungeon_room_index;
+}
+
+// Where the lower floor goes on below the upper one, so that one can walk under it. Below most walls there is a
+// strip of floor as well: it only counts together with some of the floor above.
+static void FindUnder(uint16 *under) {
+  static uint8 state[64 * 64];  // 1: lower floor one can get to
+  static uint16 way[64 * 64];
+  const int kStep[4] = { -1, 1, -64, 64 };
+  int n = 0;
+  memset(state, 0, sizeof(state)), memset(under, 0, 64 * 64 * 2);
+#define IS_FLOOR(i) (dung_bg1_attr_table[i] == 0 || dung_bg1_attr_table[i] == 9)
+  for (int i = 0; i < 64 * 64; i++) if (dung_bg2_attr_table[i] == 0x1c && IS_FLOOR(i)) state[i] = 1, way[n++] = i;
+  while (n) {
+    const int i = way[--n];
+    for (int k = 0; k < 4; k++) {
+      const int j = i + kStep[k];
+      if (j < 0 || j >= 64 * 64 || (k < 2 && (j ^ i) & ~63) || state[j] || !IS_FLOOR(j)) continue;
+      state[j] = 1, way[n++] = j;
+    }
+  }
+  for (int i = 0; i < 64 * 64; i++) {
+    if (state[i] != 1 || dung_bg2_attr_table[i] == 0x1c) continue;
+    int num = 0, floor = 0;
+    way[num++] = i, state[i] = 2;
+    for (int q = 0; q < num; q++) {
+      floor += dung_bg2_attr_table[way[q]] == 0;
+      for (int k = 0; k < 4; k++) {
+        const int j = way[q] + kStep[k];
+        if (j < 0 || j >= 64 * 64 || (k < 2 && (j ^ way[q]) & ~63) || state[j] != 1 || dung_bg2_attr_table[j] == 0x1c) continue;
+        state[j] = 2, way[num++] = j;
+      }
+    }
+    if (floor < 8) continue;
+    // An abyss beside it goes on below the bridge as well.
+    for (int q = 0; q < num; q++) {
+      under[way[q]] = dung_bg1[way[q]];
+      for (int k = 0; k < 4; k++) {
+        const int j = way[q] + kStep[k];
+        if (j < 0 || j >= 64 * 64 || (k < 2 && (j ^ way[q]) & ~63) || state[j] || dung_bg1_attr_table[j] != 0x20 || dung_bg2_attr_table[j] == 0x1c) continue;
+        state[j] = 2, way[num++] = j;
+      }
+    }
+  }
+#undef IS_FLOOR
+}
 
 static void CaptureRoom(Hd2dScene *s) {
+  const int here = RoomHere();
   static RoomData rooms[2];  // the current one, the one before it
   static uint16 words[64 * 64], last_words[64 * 64];
   static uint8 attr[64 * 64], low[64 * 64], last_attr[64 * 64];
-  static uint16 last_bg2[64 * 64];
+  static uint16 last_bg2[64 * 64], under[64 * 64];
   static bool both;
   enum { kEdge = 16 };
   RoomData *now = &rooms[0], *before = &rooms[1];
@@ -489,7 +545,7 @@ static void CaptureRoom(Hd2dScene *s) {
   // On the way the game works out the collision types of the next room bit by bit. Do it at once, and
   // leave its memory as it was.
   static uint8 memory[0x20000];
-  const bool ahead = (sub == 2 || leaving) && dungeon_room_index != now->number && now->number >= 0 && overworld_map_state < 5 &&
+  const bool ahead = (sub == 2 || leaving) && here != now->number && now->number >= 0 && overworld_map_state < 5 &&
                      memcmp(dung_bg2, last_bg2, sizeof(last_bg2)) == 0;
   const bool fresh = memcmp(dung_bg2, last_bg2, sizeof(last_bg2)) != 0;
   memcpy(last_bg2, dung_bg2, sizeof(last_bg2));
@@ -511,7 +567,7 @@ static void CaptureRoom(Hd2dScene *s) {
     } else if (attr[i] != 0x20 && IsBlank(words[i])) words[i] = dung_bg1[i];  // steps between the layers
   }
   // The chests of the shops: the game notes an opened one two rows too low, only the picture is right.
-  if (!moving && !leaving && dungeon_room_index == now->number)
+  if (!moving && !leaving && here == now->number)
     for (int i = 0; i + 4 * 64 < 64 * 64; i++) {
       if (attr[i] != 2 || (words[i] & 0x3ff) != 0x1e1 || (words[i + 1] & 0x3ff) != 0x1e1 || (i & 63) == 63) continue;
       for (int k = 0; k < 8; k++) {
@@ -519,10 +575,12 @@ static void CaptureRoom(Hd2dScene *s) {
         words[c] = g_zenv.vram[Dungeon_MapVramAddrNoSwap(c) & 0x7fff];
       }
     }
+  if (crystal) memset(under, 0, sizeof(under));
+  else FindUnder(under);
   static RoomData pipes;
   TakePipes(words, attr, low, &pipes);
   if (load) memcpy(g_ram, memory, sizeof(memory));
-  if (dungeon_room_index == 0x10b)  // the gate of the dam is open: the game still thinks of it as a wall
+  if (here == 0x10b)  // the gate of the dam is open: the game still thinks of it as a wall
     for (int i = 0; i < 64 * 64; i++) {
       const int t = words[i] & 0x3ff;
       if (attr[i] == 2 && (t == 0x71 || t == 0xca || t == 0xcb || t == 0xda || t == 0xdb)) attr[i] = t == 0x71 ? 4 : 0;
@@ -542,14 +600,14 @@ static void CaptureRoom(Hd2dScene *s) {
     int changed = 0;
     for (int i = 0; i < 64 * 64; i++) changed += ((words[i] ^ now->words[i]) & ~0x2000) != 0;
     const bool other = changed > (leaving ? 100 : 0);
-    if (now->number != dungeon_room_index && (other || !(moving || leaving) || now->number < 0)) {
-      const int dx = (dungeon_room_index & 15) - (now->number & 15), dy = (dungeon_room_index >> 4) - (now->number >> 4);
+    if (now->number != here && (other || !(moving || leaving) || now->number < 0)) {
+      const int dx = (here & 15) - (now->number & 15), dy = (here >> 4) - (now->number >> 4);
       both = moving && now->number >= 0 && abs(dx) + abs(dy) == 1;
       *before = *now;
-      now->number = dungeon_room_index, now->group = -1, now->early = ahead;
+      now->number = here, now->group = -1, now->early = ahead;
     }
-    if (now->number == dungeon_room_index)
-      memcpy(now->words, words, sizeof(words)), memcpy(now->attr, attr, sizeof(attr)), memcpy(now->low, low, sizeof(low)),
+    if (now->number == here)
+      memcpy(now->words, words, sizeof(words)), memcpy(now->attr, attr, sizeof(attr)), memcpy(now->low, low, sizeof(low)), memcpy(now->under, under, sizeof(under)),
       memcpy(now->pipe, pipes.pipe, sizeof(now->pipe)), memcpy(now->mouths, pipes.mouths, sizeof(now->mouths)), now->num_mouths = pipes.num_mouths;
       memcpy(now->bars, pipes.bars, sizeof(now->bars)), now->num_bars = pipes.num_bars;
   }
@@ -596,7 +654,7 @@ static void CaptureRoom(Hd2dScene *s) {
     r->number = rooms[k].number;
     r->x = ((r->number & 15) * 512 - x0) >> 3, r->y = ((r->number >> 4) * 512 - y0) >> 3;
     r->group = rooms[k].group, r->group2 = k ? rooms[k].group : other_group;
-    memcpy(r->low, rooms[k].low, sizeof(r->low));
+    memcpy(r->low, rooms[k].low, sizeof(r->low)), memcpy(r->under, rooms[k].under, sizeof(r->under));
     memcpy(r->pipe, rooms[k].pipe, sizeof(r->pipe)), memcpy(r->mouths, rooms[k].mouths, sizeof(r->mouths)), r->num_mouths = rooms[k].num_mouths;
     memcpy(r->bars, rooms[k].bars, sizeof(r->bars)), r->num_bars = rooms[k].num_bars;
     if (r->num_bars) next.words[8] = 0x298e, next.words[9] = 0x299e, next.words[w + 9] = 0x299f;
@@ -734,7 +792,7 @@ static float BallDrop(int k) {
 static bool FindFloor(Hd2dScene *s) {
   static uint32_t version;
   static bool found;
-  if (s->num_rooms == 0 || s->rooms[0].number != dungeon_room_index) return false;
+  if (s->num_rooms == 0 || s->rooms[0].number != RoomHere()) return false;
   if (version == s->map_version) return found;
   version = s->map_version, found = false;
   const int cx = ((link_x_coord & 511) >> 8) * 32, cy = ((link_y_coord & 511) >> 8) * 32;  // in the quarter he is in
@@ -933,6 +991,7 @@ static void LightOfSprite(Hd2dScene *s, int k) {
 static void SpriteLight(Hd2dScene *s, int k, bool here) {
   const int first = s->num_lights;
   LightOfSprite(s, k);
+  for (int i = first; i < s->num_lights; i++) s->lights[i].below = here && player_is_indoors && sprite_floor[k];
   for (int i = first; i < s->num_lights && here; i++) s->lights[i].owner = k + 1;
 }
 
@@ -1361,6 +1420,8 @@ static void CaptureSprites(Hd2dScene *s, int only, int without) {
       if (wy + size > base && !hook) base = wy + size;  // e.g. a sword swung towards the camera
       Hd2dPart *p = &s->parts[s->num_parts++];
       p->x = wx, p->y = wy, p->size = size, p->base_y = base, p->foot_x = foot, p->foot_y = foot_y;
+      p->below = player_is_indoors && (ow.kind == kHd2dOwner_Link ? link_is_on_lower_level : ow.kind == kHd2dOwner_Sprite ? sprite_floor[ow.index & 15] : ow.kind == kHd2dOwner_Ancilla ? ancilla_floor[ow.index & 15] :
+                                       ow.kind == kHd2dOwner_Follower ? (tagalong_layerbits[tagalong_var2 % 20] & 0xc) == 4 : 0);
       p->flat = letters, p->in_air = in_air, p->shade = 0, p->cover_y = king_cover, p->whirl = 0;
       p->level_x = hook ? link_x_coord + 8 : -1, p->level_y = link_y_coord + 23;
       if (on_ball) p->level_x = foot, p->level_y = balls[ow.index & 15][worm].bottom - (worm < 3 && sprite_type[ow.index & 15] == 0x09 ? 16 : 8);  // below its middle, the edge of the floor may be near
@@ -1434,7 +1495,7 @@ static void CaptureSprites(Hd2dScene *s, int only, int without) {
 static void AddShades(Hd2dScene *s) {
   static uint8 last;
   static int place;
-  const int here = player_is_indoors ? 0x10000 | dungeon_room_index : overworld_area_index;
+  const int here = player_is_indoors ? 0x10000 | RoomHere() : overworld_area_index;
   if ((main_module_index != 7 && main_module_index != 9 && main_module_index != 11) || submodule_index || here != place || !Hd2d_IsOn(2)) {
     memset(g_shades, 0, sizeof(g_shades)), place = here;
     if (submodule_index || !Hd2d_IsOn(2)) return;
@@ -1786,7 +1847,7 @@ static void DrawAsleep(Hd2dScene *s, int k) {
 static int CaptureFar(Hd2dScene *s) {
   if (!g_far_on) return 0;
   // On stairs and while falling the picture still shows the old room.
-  if (player_is_indoors && (dungeon_room_index != s->rooms[0].number || (main_module_index == 7 && submodule_index > 2 && submodule_index != 5 && submodule_index != 15))) return 0;
+  if (player_is_indoors && (RoomHere() != s->rooms[0].number || (main_module_index == 7 && submodule_index > 2 && submodule_index != 5 && submodule_index != 15))) return 0;
   int done = 0;
   bool copied = false;
   for (int n = -16; n < (player_is_indoors ? 0 : kHomes); n++) {
@@ -1991,7 +2052,7 @@ static const Hd2dScene *Capture(void) {
     s.in_mouth = true;
     s.deep_in = way == 0 ? y > 12 : way == 2 ? x > 14 : way == 3 ? x < w - 14 : false;  // into one that opens to the south one can look
   }
-  s.focus_x = link_x_coord + 8, s.focus_y = link_y_coord + 24 - g_jump_lift;
+  s.focus_x = link_x_coord + 8, s.focus_y = link_y_coord + 24 - g_jump_lift, s.below = s.indoors && link_is_on_lower_level;
   if (getenv("NOHUD")) s.hud_on = false;  // for pictures
   if (g_hd2d_dev_zoom > 1 && s.indoors) s.view_x = s.focus_x = s.x0 + 80 * 8 - 256, s.view_y = s.focus_y = s.y0 + 80 * 8 - 270, s.hud_on = s.cover_on = s.cover_behind = s.dark = false;
   return &s;

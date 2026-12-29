@@ -13,6 +13,7 @@ extern "C" {
 #include "src/features.h"
 #include "src/zelda_rtl.h"
 #include "src/audio.h"
+#include "src/variables.h"
 #include "snes/ppu.h"
 }
 
@@ -21,7 +22,7 @@ Hd2dPrefs g_hd2d_prefs = { 1, 1, 1, 1, 1, 1, 0, 128, 1, 100, 0, 0, 0, 0, {}, 0, 
 namespace {
 const char kFile[] = "saves/hd2d_settings.txt";
 bool g_open, g_ask;
-unsigned g_turned;           // when the angle was changed: for a moment nothing else covers the picture
+unsigned g_turned;           // when something was changed that shows in the picture: for a moment only a bar covers it
 int g_row, g_page, g_wait = -1, g_taken;   // g_wait: the control that gets a new key
 
 // [ \ ] stand for the three letters with dots
@@ -39,6 +40,14 @@ const char *const kPictureNames[kPictureRows][2] = {
   { "GL[TTUNG", "SMOOTHING" }, { "TV-SIGNAL", "TV SIGNAL" }, { "R\\HRE (CRT)", "TUBE (CRT)" }, { "  CRT: FORMAT", "  CRT: FORMAT" }, { "  CRT: PUNKTMUSTER", "  CRT: DOT PATTERN" }, { "SCANLINES", "SCANLINES" }, { "GRAUSTUFEN", "GRAYSCALE" },
   { "  TV: S[TTIGUNG", "  TV: SATURATION" }, { "  TV: FARBTON", "  TV: HUE" }, { "  TV: KONTRAST", "  TV: CONTRAST" }, { "  TV: HELLIGKEIT", "  TV: BRIGHTNESS" }, { "  TV: SCH[RFE", "  TV: SHARPNESS" },
   { "3D-AUFL\\SUNG", "3D RESOLUTION" }, { "FILTER ZUR]CKSETZEN", "RESET FILTERS" }, { "ZUR]CK", "BACK" },
+};
+// What each of them does, in one line of at most 37 letters
+const char *const kPictureHelp[kPictureRows][2] = {
+  { "RUNDET DIE KANTEN DER PIXEL AB", "ROUNDS THE EDGES OF THE PIXELS" }, { "FARBS[UME UND UNSCH[RFE ALTER KABEL", "COLOR FRINGES AND BLUR OF OLD CABLES" },
+  { "LEUCHTPUNKTE UND W\\LBUNG EINER R\\HRE", "GLOWING DOTS AND CURVE OF A TUBE" }, { "GANZES BILD ODER 4:3 WIE FR]HER", "THE WHOLE PICTURE OR 4:3 AS IT WAS" },
+  { "WIE DEUTLICH MAN DIE PUNKTE SIEHT", "HOW CLEARLY THE DOTS SHOW" }, { "DUNKLE LINIEN ZWISCHEN DEN ZEILEN", "DARK LINES BETWEEN THE ROWS" }, { "DAS BILD OHNE FARBEN", "THE PICTURE WITHOUT COLORS" },
+  { "WIE KR[FTIG DIE FARBEN SIND", "HOW STRONG THE COLORS ARE" }, { "VERSCHIEBT ALLE FARBEN", "SHIFTS ALL COLORS" }, { "UNTERSCHIED VON HELL UND DUNKEL", "BETWEEN LIGHT AND DARK" }, { "WIE HELL DAS BILD IST", "HOW BRIGHT THE PICTURE IS" }, { "WIE SCHARF DIE KANTEN SIND", "HOW SHARP THE EDGES ARE" },
+  { "WENIGER IST GR\\BER, ABER SCHNELLER", "LESS IS COARSER BUT FASTER" }, { "SCHALTET ALLE FILTER AUS", "TURNS ALL FILTERS OFF" }, { "ZU DEN EINSTELLUNGEN", "TO THE SETTINGS" },
 };
 const char *const kRefineNames[] = { nullptr, "INTERPOLATION", "BILINEAR", "2XSAI", "SUPER EAGLE", "SUPER 2XSAI", "HQ2X", "HQ3X", "HQ4X" };
 const char *const kTvNames[][2] = { { nullptr, nullptr }, { "COMPOSITE", "COMPOSITE" }, { "S-VIDEO", "S-VIDEO" }, { "RGB", "RGB" }, { "MONOCHROM", "MONOCHROME" } };
@@ -74,12 +83,12 @@ void SetPicture(int what, bool on) { if (Hd2d_IsOn(what) != on) Hd2d_Switch(what
 void Change(int row, int by) {  // by 0: the main button
   Hd2dPrefs &p = g_hd2d_prefs;
   auto flip = [&](int &v) { v = !v; };
+  if (row <= kHour) g_turned = SDL_GetTicks() + 1;
   switch (row) {
   case kView: Hd2d_Switch(0); break;
   case kFilters: case kEffects: Hd2d_Switch(row - kFilters + 1); break;
   case kAngle:
     p.angle = by ? std::min(std::max(p.angle + by, (int)kHd2dAngle_Least - kHd2dAngle_Usual), (int)kHd2dAngle_Most - kHd2dAngle_Usual) : 0;
-    g_turned = SDL_GetTicks() + 1;
     break;
   case kFps: Hd2d_Switch(3); break;
   case kDay: hd2d::ClockSet(!hd2d::ClockOn()); break;
@@ -274,43 +283,63 @@ extern "C" void Hd2dSettings_Draw(unsigned *pixels, int width, int height, int r
   if (!g_open || width < 256 || height < 224) return;
   auto colour = [&](unsigned r, unsigned g, unsigned b, unsigned a = 255) { return a << 24 | r << red_shift | g << 8 | b << (16 - red_shift); };
   const unsigned gold = colour(0xd8, 0xa8, 0x30), white = colour(0xf8, 0xf8, 0xf8), grey = colour(0xa8, 0xa8, 0xb8), dark = colour(0x10, 0x10, 0x18), bright = colour(0xf8, 0xe0, 0x80), bar = colour(0x40, 0x34, 0x18);
-  if (!g_page && g_row == kAngle && g_turned && SDL_GetTicks() + 1 - g_turned < 1800) {  // only a narrow bar, or nobody sees what changes
-    const int w = 168, h = 27, x0 = (width - w) / 2, y0 = height - h - 8, most = kHd2dAngle_Most - kHd2dAngle_Least, at = kHd2dAngle_Usual + g_hd2d_prefs.angle - kHd2dAngle_Least;
+  auto frame = [&](int x0, int y0, int w, int h, int line) {
     for (int y = 0; y < h; y++)
       for (int x = 0; x < w; x++) {
-        const bool corner = (x == 0 || x == w - 1) && (y == 0 || y == h - 1), rim = x == 0 || y == 0 || x == w - 1 || y == h - 1;
+        const bool corner = (x == 0 || x == w - 1) && (y == 0 || y == h - 1), rim = x == 0 || y == 0 || x == w - 1 || y == h - 1 || y == line;
         if (!corner) pixels[(y0 + y) * width + x0 + x] = rim ? gold : dark;
       }
+  };
+  const int tongue = g_hd2d_prefs.german ? 0 : 1;
+  // The bars lie at the lower edge, or at the upper one where Link would be below them.
+  const bool above = (main_module_index == 7 || main_module_index == 9) && (int16)(link_y_coord - BG2VOFS_copy2) > 136;
+  if (!g_page && g_row <= kHour && g_turned && SDL_GetTicks() + 1 - g_turned < 1800) {  // only a narrow bar, or nobody sees what changes
+    const bool slides = g_row == kAngle;
+    const int w = 184, h = slides ? 27 : 17, x0 = (width - w) / 2, y0 = above ? 4 : height - h - 4, most = kHd2dAngle_Most - kHd2dAngle_Least, at = kHd2dAngle_Usual + g_hd2d_prefs.angle - kHd2dAngle_Least;
+    frame(x0, y0, w, h, 0);
     char value[40];
-    ValueOf(kAngle, value, sizeof(value));
-    hd2d::Text(pixels, width, x0 + 9, y0 + 5, kNames[kAngle][g_hd2d_prefs.german ? 0 : 1], white);
+    ValueOf(g_row, value, sizeof(value));
+    hd2d::Text(pixels, width, x0 + 9, y0 + 5, kNames[g_row][tongue], white);
     hd2d::Text(pixels, width, x0 + w - 9 - (int)strlen(value) * 6, y0 + 5, value, bright);
+    if (!slides) return;
     const int long_ = w - 20, knob = at * (long_ - 4) / most, usual = (kHd2dAngle_Usual - kHd2dAngle_Least) * (long_ - 4) / most;
     for (int x = 0; x < long_; x++) for (int y = 18; y < 20; y++) pixels[(y0 + y) * width + x0 + 10 + x] = x < knob ? gold : bar;
     for (int y = 21; y < 23; y++) for (int x = 1; x < 3; x++) pixels[(y0 + y) * width + x0 + 10 + usual + x] = grey;  // a mark below the usual one
     for (int y = 16; y < 22; y++) for (int x = 0; x < 4; x++) pixels[(y0 + y) * width + x0 + 10 + knob + x] = bright;
     return;
   }
-  const int rows = g_page == 2 ? (int)kPictureRows : g_page ? 13 : (int)kRows, step = g_page ? 10 : 9, w = 224, h = rows * step + 32, x0 = (width - w) / 2, y0 = (height - h) / 2;
-  for (int y = 0; y < h; y++)
-    for (int x = 0; x < w; x++) {
-      const bool corner = (x == 0 || x == w - 1) && (y == 0 || y == h - 1), rim = x == 0 || y == 0 || x == w - 1 || y == h - 1 || y == 14;
-      if (!corner) pixels[(y0 + y) * width + x0 + x] = rim ? gold : dark;
+  if (g_page == 2) {  // a low one, what a filter does has to be seen
+    const int w = 248, h = 48, x0 = (width - w) / 2, y0 = above ? 4 : height - h - 4;
+    frame(x0, y0, w, h, 34);
+    for (int k = -1; k <= 1; k++) {
+      const int i = (g_row + k + kPictureRows) % kPictureRows, y = y0 + 14 + k * 10;
+      char value[40], shown[48];
+      PictureValue(i, value, sizeof(value));
+      if (!k) for (int v = -2; v < 9; v++) for (int x = 4; x < w - 4; x++) pixels[(y + v) * width + x0 + x] = bar;
+      snprintf(shown, sizeof(shown), !k && value[0] && strcmp(value, "-") ? "< %s >" : "%s", value);
+      hd2d::Text(pixels, width, x0 + 10, y, kPictureNames[i][tongue], k ? grey : white);
+      hd2d::Text(pixels, width, x0 + w - 10 - (int)strlen(shown) * 6, y, shown, k ? grey : bright);
     }
-  const char *title = g_page == 2 ? T("BILDFILTER", "PICTURE FILTERS") : g_page ? T("TASTEN", "KEYS") : T("EINSTELLUNGEN", "SETTINGS");
+    const Hd2dPrefs &p = g_hd2d_prefs;
+    const char *does = (g_row == kTubeShape || g_row == kTubeFine) && !p.tube ? T("ERST DIE R\\HRE EINSCHALTEN", "TURN ON THE TUBE FIRST") : g_row >= kTune && g_row < kSharp && !p.tv ? T("ERST DAS TV-SIGNAL EINSCHALTEN", "TURN ON THE TV SIGNAL FIRST") : kPictureHelp[g_row][tongue];
+    hd2d::Text(pixels, width, x0 + (w - (int)strlen(does) * 6) / 2, y0 + 38, does, grey);
+    return;
+  }
+  const int rows = g_page ? 13 : (int)kRows, step = g_page ? 10 : 9, w = 224, h = rows * step + 32, x0 = (width - w) / 2, y0 = (height - h) / 2;
+  frame(x0, y0, w, h, 14);
+  const char *title = g_page ? T("TASTEN", "KEYS") : T("EINSTELLUNGEN", "SETTINGS");
   hd2d::Text(pixels, width, x0 + (w - (int)strlen(title) * 6) / 2, y0 + 4, title, bright);
   for (int i = 0; i < rows; i++) {
     const int y = y0 + 19 + i * step;
     const bool here = i == g_row;
     char value[40] = "";
     if (!g_page) ValueOf(i, value, sizeof(value));
-    else if (g_page == 2) PictureValue(i, value, sizeof(value));
     else if (i < 12) KeyText(i, value, sizeof(value));
     if (here) for (int k = g_page ? -2 : -1; k < (g_page ? 9 : 8); k++) for (int x = 4; x < w - 4; x++) pixels[(y + k) * width + x0 + x] = bar;
     if (here && g_wait >= 0) snprintf(value, sizeof(value), "%s", g_taken ? T("SCHON BELEGT", "ALREADY USED") : T("TASTE DR]CKEN", "PRESS A KEY"));
-    hd2d::Text(pixels, width, x0 + 10, y, (g_page == 2 ? kPictureNames[i] : g_page ? kControls[i] : kNames[i])[g_hd2d_prefs.german ? 0 : 1], here ? white : grey);
+    hd2d::Text(pixels, width, x0 + 10, y, (g_page ? kControls[i] : kNames[i])[tongue], here ? white : grey);
     hd2d::Text(pixels, width, x0 + w - 10 - (int)strlen(value) * 6, y, value, here ? bright : grey);
   }
-  const char *help = g_wait >= 0 ? T("ESC: DOCH NICHT", "ESC: KEEP IT") : g_page == 2 ? T("PFEILE: [NDERN   ESC: ZUR]CK", "ARROWS: CHANGE   ESC: BACK") : g_page ? T("ENTER: NEUE TASTE   ESC: ZUR]CK", "ENTER: NEW KEY   ESC: BACK") : T("PFEILE: [NDERN   ESC: SCHLIESSEN", "ARROWS: CHANGE   ESC: CLOSE");
+  const char *help = g_wait >= 0 ? T("ESC: DOCH NICHT", "ESC: KEEP IT") : g_page ? T("ENTER: NEUE TASTE   ESC: ZUR]CK", "ENTER: NEW KEY   ESC: BACK") : T("PFEILE: [NDERN   ESC: SCHLIESSEN", "ARROWS: CHANGE   ESC: CLOSE");
   hd2d::Text(pixels, width, x0 + (w - (int)strlen(help) * 6) / 2, y0 + h - 10, help, colour(0x80, 0x80, 0x90));
 }

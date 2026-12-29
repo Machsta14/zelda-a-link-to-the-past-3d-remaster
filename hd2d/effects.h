@@ -135,7 +135,7 @@ public:
     const float grown = strength_;
     strength_ *= std::min(std::max(now / full * 1.25f - 0.15f, 0.0f), 1.0f);
     terrain_ = &terrain, time_ = time, at_ = at, glow_ = filters ? 2.4f : 1.0f;
-    link_ = { s.focus_x, 0, s.focus_y + terrain.GroundAt(s.focus_x, s.focus_y) };
+    link_ = { s.focus_x, 0, s.focus_y + terrain.GroundAt(s.focus_x, s.focus_y, s.below) };
     link_y_ = s.focus_y;
     const float left = (float)(s.x0 + kHd2dMargin * 8), top = (float)(s.y0 + kHd2dMargin * 8);
     grove_ = mood_ >= kHd2dMood_GroveFog;

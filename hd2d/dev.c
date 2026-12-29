@@ -238,7 +238,8 @@ static int Render(int slot, int first, int frames, int every, int buttons, int w
   if (g_look_area >= 0) GoToArea(g_look_area);
   if (g_look_x) link_x_coord = g_look_x, link_y_coord = g_look_y, BG2HOFS_copy2 = g_look_x > 120 ? g_look_x - 120 : 0, BG2VOFS_copy2 = g_look_y > 100 ? g_look_y - 100 : 0;
   if (g_enter >= 0 && g_look_x) BG2HOFS_copy2 = g_look_x & ~255, BG2VOFS_copy2 = (g_look_y & ~255) + 16;  // the game begins to walk into the next room at the edge of the picture
-  if (g_enter >= 0 && g_look_x && getenv("KEEP")) SettleInRoom();
+  if (g_enter >= 0 && g_look_x && (getenv("KEEP") || getenv("SETTLE"))) SettleInRoom();
+  if (getenv("LOW")) link_is_on_lower_level = link_is_on_lower_level_mirror = atoi(getenv("LOW"));  // 1: he walks on the lower floor, below the bridges
   if (getenv("CAMY")) BG2VOFS_copy2 = atoi(getenv("CAMY"));
   double worst = 0, total = 0;
   bool ok = false;
@@ -286,6 +287,12 @@ static int Render(int slot, int first, int frames, int every, int buttons, int w
     }
     if (getenv("GIFT") && i == 4) item_receipt_method = 0, Link_ReceiveItem(strtol(getenv("GIFT"), NULL, 16), 0);
     if (getenv("BEHEAD") && i == atoi(getenv("BEHEAD"))) sprite_state[1] = sprite_state[2] = 0;  // Trinexx without its two heads
+    if (getenv("FETCH") && i > 30 && main_module_index == 7 && submodule_index == 0)  // Link stands where the prize lies
+      for (int k = 0; k < 10; k++) if (ancilla_type[k] == 0x29) {
+        int dx = 0, dy = 0;
+        sscanf(getenv("FETCH"), "%d,%d", &dx, &dy);
+        link_x_coord = Ancilla_GetX(k) + dx, link_y_coord = Ancilla_GetY(k) + dy;
+      }
     if (getenv("AT") && i == 5) {  // first Link takes some steps
       int dx = 0, dy = 0;
       sscanf(getenv("AT"), "%d,%d", &dx, &dy), link_x_coord += dx, link_y_coord += dy;
@@ -302,7 +309,8 @@ static int Render(int slot, int first, int frames, int every, int buttons, int w
         if (main_module_index == 20) memset(g_ram + 0x20, 0, 0x60), INIDISP_copy = 0;
       } else if (!strcmp(getenv("CUT"), "seal")) {
         link_has_crystals = 0x7f, save_ow_event_info[0x43] &= ~0x20, link_state_bits = link_auxiliary_state = 0, AncillaAdd_GTCutscene();
-      } else if (!strcmp(getenv("CUT"), "ether")) EtherTablet_StartCutscene();
+      } else if (!strcmp(getenv("CUT"), "won")) memset(sprite_state, 0, 16), dung_savegame_state_bits |= 0x8000;  // the boss is gone and its heart taken, now the prize falls
+      else if (!strcmp(getenv("CUT"), "ether")) EtherTablet_StartCutscene();
       else if (!strcmp(getenv("CUT"), "bombos")) BombosTablet_StartCutscene();
       else if (!strcmp(getenv("CUT"), "fire")) AncillaAdd_BombosSpell(25, 0);
       else if (!strcmp(getenv("CUT"), "byrna")) AncillaAdd_CaneOfByrnaInitSpark(0x30, 0);

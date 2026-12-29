@@ -40,6 +40,7 @@ typedef struct Hd2dPart {
   float cover_y;    // if not 0: it covers other figures as if it stood there
   bool wide;        // one of the figures that lie over each other, they cast no shadows on one another
   bool flat;        // not in the world, but on the screen like the texts: x, y as in the 2D picture
+  bool below;       // it is on the lower floor, below the bridges
   bool in_air;      // on Link while he jumps, see Hd2dJump
   uint16_t addr;    // vram word address of the first tile
   uint8_t tile, palette, size;
@@ -63,6 +64,7 @@ typedef struct Hd2dLight {
   float reach;      // in pixels
   float r, g, b;
   bool flickers;
+  bool below;       // on the lower floor, like Hd2dPart
   int owner;        // not 0: an enemy or its shot, it may get real shadows
 } Hd2dLight;
 
@@ -108,6 +110,7 @@ typedef struct Hd2dRoom {
   int number;
   int group, group2;     // which of its parts are visible, see RoomPlan
   uint8_t low[64 * 64];  // cells of the lower floor
+  uint16_t under[64 * 64];  // the drawing of the lower floor where it goes on below the upper one, as under a bridge. 0: it does not
   // Pipes to climb into. They are not part of words and attr, those hold the ground below them.
   uint8_t pipe[64 * 64];  // 0: none, kHd2dPipe_Mouth, else the game's number for the way it goes on
   int num_mouths;
@@ -215,6 +218,7 @@ typedef struct Hd2dScene {
 
   float view_x, view_y;       // centre of the original camera, overworld pixels
   float focus_x, focus_y;     // Link's feet
+  bool below;                 // he walks on the lower floor of a room, below its bridges
   bool in_mouth;              // he climbs into a pipe or out of it,
   bool caped;                 // he wears the magic cape
   bool deep_in;               // so far that nothing of him shows any more

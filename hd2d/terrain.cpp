@@ -2757,11 +2757,11 @@ void Terrain::EmitFurniture(int which, int wide, int rows, float x, float z, flo
 float Terrain::ThingHeight(int rows) { return rows <= 16 ? 8 : rows <= 24 ? 11 : 13; }
 
 // A thing in a room: round pots, everything else is a box with its drawing on top and in front.
-void Terrain::EmitThing(bool rail, const std::vector<uint8_t> &on, int wide, int rows, uint8_t attr, float u, float v, float level) {
+void Terrain::EmitThing(bool rail, const std::vector<uint8_t> &on, int wide, int rows, uint8_t attr, float u, float v, float level, float high) {
   ModelPart part{ kSolid, 0, 0, wide, rows, 0, 999, {} };
   const bool pot = attr >= 0x70 && attr < 0x80;
   // What is only one cell deep keeps a top of three rows. Without it front and back lie in the same plane and flicker.
-  const float tall = std::min(rail ? 5 : pot ? 9 : ThingHeight(rows), rows - 3.0f);
+  const float tall = std::min(high > 0 ? high : rail ? 5 : pot ? 9 : ThingHeight(rows), rows - 3.0f);
   if (pot) part.bulge = 2;
   for (int k = 0; k < 6; k++) part.profile[k][0] = rows, part.profile[k][1] = 0;
   part.profile[0][0] = 0, part.profile[0][1] = tall;
@@ -5494,11 +5494,17 @@ float Terrain::DepthEdge(float wx, float wy) const {
   return room_ || depth_edge_.empty() || x < 0 || y < 0 || x >= w_ || y >= h_ ? 0 : depth_edge_[I(x, y)];
 }
 
-float Terrain::GroundAt(float wx, float wy) const {
+bool Terrain::UnderBridge(float wx, float wy) const {
+  const int x = (int)std::floor((wx - x0_) / kCell), y = (int)std::floor((wy - y0_) / kCell);
+  return room_ && x >= 0 && y >= 0 && x < w_ && y < h_ && room_under_[I(x, y)] != kNoFloor;
+}
+
+float Terrain::GroundAt(float wx, float wy, bool below) const {
   if (ground_.empty()) return 0;
   float fx = std::min(std::max((wx - x0_) / kCell, 0.0f), w_ - 0.001f);
   float fy = std::min(std::max((wy - y0_) / kCell, 0.0f), h_ - 0.001f);
   int x = (int)fx, y = (int)fy;
+  if (room_ && below && room_under_[I(x, y)] != kNoFloor) return room_under_[I(x, y)];
   if (room_) return RoomGround(fx, fy);
   if (deck_[I(x, y)] >= 0) return DeckHeight(decks_[deck_[I(x, y)]], fx, fy);
   if (stage_[I(x, y)] >= 0) return stages_[stage_[I(x, y)]].high;

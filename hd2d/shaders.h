@@ -102,6 +102,7 @@ uniform vec3 uSunDir, uSunColor, uSkyColor, uBounceColor, uGrass, uEye, uFog;
 uniform float uTime, uFogStart, uFogEnd, uFilters, uGlass, uWallTop;
 uniform vec3 uWindow;  // around Link on the screen: middle and size
 uniform vec3 uLinkAt;  // his feet: x, height, y on the map
+uniform float uBelow, uWet;  // 1: he is under a bridge, it also hides him where it lies north of his feet
 uniform float uFront, uReveal;  // what hides him: 1 leaves it out, 2 draws only that, 3 the same but solid; how far the window is open
 uniform vec4 uArea;  // only this part of the map is shown: left, top, right, bottom
 uniform vec4 uFarSky;  // the sky behind the pyramid: its first texel, the size of one on the screen, where it ends in the south
@@ -283,7 +284,7 @@ void main() {
     bool solid = mat < 0.01 || (mat > 0.03 && mat < 0.14) || (mat > 0.26 && mat < 1.2) || (mat > 1.3 && mat < 1.5) || mat > 2.3;  // not the high grass
     float high = world.z - spot.y - uLinkAt.y;
     // Odd limits on purpose: level ground exactly at the limit (5 below the big trees) would come out in stripes.
-    bool thing = (mat > 0.9 && mat < 1.5) || (mat > 2.3 && mat < 2.5), front = solid && away < 1.0 && high > (thing ? 1.37 : 6.37) && world.z > uLinkAt.z + uLinkAt.y + 1.0;
+    bool thing = (mat > 0.9 && mat < 1.5) || (mat > 2.3 && mat < 2.5), front = solid && away < 1.0 && high > (thing ? 1.37 : 6.37) && world.z > uLinkAt.z + uLinkAt.y + 1.0 - uBelow * 48.0;
     // Nobody shall look into a hollow thing: without what is in front its other side would show.
     if (thing && away < 1.0 && dot(normal, uEye - world) < 0.0) discard;
     if (front == (uFront < 1.5)) discard;
@@ -355,6 +356,23 @@ void main() {
   bool pool = mat > 2.5 && mat < 3.5;
   vec2 surface = world.xz;
   bool lid = mat > 0.14 && mat < 0.16;  // water and fog are inside of the room
+  float mirror = 0.0;  // how much this place reflects, see kMirrorFs
+  if (uWet > 0.0 && mat < 0.01 && n.y > 0.98) {  // the rain leaves puddles, in whole pixels of the ground
+    vec2 q = floor(vec2(world.x, world.z - world.y / 1.22) + 0.01);
+    vec2 bent = q + 16.0 * vec2(noise(q / 13.0 + 3.0), noise(q / 13.0 + 57.0));  // no straight edges
+    float deep = 0.80 * noise(bent / vec2(31.0, 19.0) + 11.0) + 0.20 * noise(q / 7.0) - (1.0 - 0.33 * uWet);
+    if (deep > 0.0) {  // the grey sky lies in them, lightest at the edge that faces away
+      float ring = 0.0;
+      vec2 c = floor(q / 13.0);
+      for (int k = 0; k < 2; k++) {  // drops draw rings
+        float t = uTime * 1.1 + hash(c + 5.0 * float(k)) * 7.0, turn = floor(t), r = floor(fract(t) * 9.0);
+        vec2 to = q - (c * 13.0 + 3.0 + floor(7.0 * vec2(hash(c + turn * 0.37 + 0.1), hash(c - turn * 0.53 + 0.2))));
+        if (uRain > 0.5 && r < 5.0 && abs(length(to * vec2(1.0, 1.5)) - r) < 0.55) ring = 1.0;
+      }
+      mirror = 0.8;
+      t.rgb = mix(t.rgb * 0.80, vec3(0.50, 0.60, 0.68), (deep < 0.018 ? 0.16 : 0.38) + 0.30 * ring);
+    }
+  }
   bool lamplit = uDark > 1.5;   // no sun gets in here
   if (lamplit && alpha < 1.0 && uLinkAt.z + uLinkAt.y - 8.0 < world.z && away < 0.5) discard;  // nothing dims Link
   if (uRain > 0.5) t.rgb = min(t.rgb * (uCoverMix < 0.9 ? vec3(0.76, 0.83, 0.90) : vec3(1.20, 1.28, 1.36)), vec3(1));  // dull light, and lightning
@@ -522,6 +540,7 @@ void main() {
   float green = clamp((albedo.g - max(albedo.r, albedo.b)) * 3.0, 0.0, 1.0);
   if (uFilters > 0.5 && (mat < 1.5 || mat > 2.5)) albedo = mix(albedo, albedo * vec3(1.25, 0.72, 0.80), green);
   vec3 flat_n = n;
+  if (pool && !(mat > 1.5 && mat < 2.5) && n.y > 0.95) mirror = 1.0;
   if (pool) {  // water moves and glints, with and without filters
     vec2 q = floor(surface);
     float a = noise(q / 7.0 + vec2(uTime * 0.7, uTime * 0.25)), b = noise(q / 4.0 - vec2(uTime * 0.4, -uTime * 0.5));
@@ -544,7 +563,7 @@ void main() {
     vec3 glint = pool ? gloss * vec3(1.0, 0.97, 0.90) * pow(clamp(max(t.r, max(t.g, t.b)) / 0.45, 0.0, 1.0), 2.5) : vec3(0);
     shade = mix(shade, max(shade, 0.85), clamp(max(lit_up.r, lit_up.b) * 1.5, 0.0, 1.0));  // close to a fire the other light hardly counts
     color = vec4(((albedo + glint) * shade * ambient + glow) * inside, alpha);
-    aux = vec4(viewZ, 0, 0, 1);
+    aux = vec4(viewZ, mirror, 0, 1);
     return;
   }
   float ndl = max(dot(n, uSunDir), 0.0);
@@ -555,7 +574,7 @@ void main() {
   vec3 c = albedo * light * ambient + glow * 1.15 + gloss * uSunColor * (0.3 + 0.7 * s);
   c = mix(c, uFog, uDark > 0.5 ? 0.0 : smoothstep(uFogStart, uFogEnd, viewZ) * 0.75);
   color = vec4(c * inside, alpha);
-  aux = vec4(viewZ, 0, 0, 1);
+  aux = vec4(viewZ, mirror, 0, 1);
 }
 )";
 
@@ -607,6 +626,72 @@ void main() {
   most = max(sum.r, max(sum.g, sum.b));
   if (most < 0.0002) discard;
   o = vec4(sum * pow(floor(pow(most, 1.0 / 2.2) * 40.0 + 0.5) / 40.0, 2.2) / most, 0);  // steps that look alike in the dark, too
+}
+)";
+// What stands behind water and puddles, mirrored in them: follows the ray through the finished picture.
+// Alpha: how sure it is, below zero where nothing reflects.
+static const char kMirrorFs[] = R"(#version 330 core
+out vec4 o;
+uniform vec2 uSize; uniform float uPx; uniform sampler2D uTex, uAux; uniform mat4 uBack, uViewProj; uniform vec3 uEye, uFwd; uniform float uTime;
+float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float noise(vec2 p) {
+  vec2 i = floor(p), f = fract(p); f = f * f * (3 - 2 * f);
+  return mix(mix(hash(i), hash(i + vec2(1,0)), f.x), mix(hash(i + vec2(0,1)), hash(i + vec2(1,1)), f.x), f.y);
+}
+vec3 seen(vec3 p) { vec4 c = uViewProj * vec4(p, 1); return vec3(c.xy / c.w * 0.5 + 0.5, c.w); }
+void main() {
+  o = vec4(0, 0, 0, -1);
+  vec2 uv = min(gl_FragCoord.xy * uPx, uSize - 0.5) / uSize;
+  vec2 here = textureLod(uAux, uv, 0.0).rg;
+  if (here.g < 0.01) return;
+  o = vec4(0);
+  vec4 b = uBack * vec4(uv * 2.0 - 1.0, 1, 1);
+  vec3 dir = normalize(b.xyz / b.w - uEye), p = uEye + dir * (here.r / dot(dir, uFwd));
+  vec2 q = floor(p.xz);
+  vec3 n = normalize(vec3((noise(q / vec2(9.0, 4.0) + vec2(uTime * 0.6, uTime * 0.9)) - 0.5) * 0.16, 1.0, 0.0));
+  vec3 ray = reflect(dir, n);
+  const float kStep = 3.0;
+  for (int i = 1; i <= 44; i++) {
+    float way = float(i) * kStep;
+    vec3 at = seen(p + ray * way);
+    if (any(lessThan(at.xy, vec2(0))) || any(greaterThan(at.xy, vec2(1)))) return;
+    vec2 there = textureLod(uAux, at.xy, 0.0).rg;
+    float past = at.z - there.r;
+    if (past < 0.3 || past > 9.0 || there.g > 0.01) continue;
+    float lo = way - kStep, hi = way;
+    for (int k = 0; k < 4; k++) {
+      float mid = (lo + hi) * 0.5; vec3 m = seen(p + ray * mid);
+      if (m.z > textureLod(uAux, m.xy, 0.0).r + 0.3) hi = mid; else lo = mid;
+    }
+    at = seen(p + ray * hi);
+    vec2 rim = smoothstep(vec2(0), vec2(0.06), min(at.xy, 1.0 - at.xy));
+    float a = rim.x * rim.y * (1.0 - smoothstep(50.0, 132.0, hi));
+    o = vec4(min(textureLod(uTex, at.xy, 0.0).rgb, vec3(6)) * a, a);
+    return;
+  }
+}
+)";
+// Blurs it, more along the height than across, and only with what lies on water itself.
+static const char kMirrorSoftFs[] = R"(#version 330 core
+out vec4 o; uniform sampler2D uTex;
+void main() {
+  ivec2 at = ivec2(gl_FragCoord.xy), most = textureSize(uTex, 0) - 1;
+  vec4 sum = vec4(0); float all = 0.0;
+  for (int y = -4; y <= 4; y++) for (int x = -2; x <= 2; x++) {
+    vec4 t = texelFetch(uTex, clamp(at + ivec2(x, y), ivec2(0), most), 0);
+    if (t.a < 0.0) continue;
+    float w = exp(-float(x * x) / 2.0 - float(y * y) / 9.0);
+    sum += t * w, all += w;
+  }
+  o = all > 0.0 ? sum / all : vec4(0);
+}
+)";
+static const char kMirrorMixFs[] = R"(#version 330 core
+out vec4 o; uniform sampler2D uTex, uAux; uniform float uPx;
+void main() {
+  float much = texelFetch(uAux, ivec2(gl_FragCoord.xy), 0).g * 0.5;
+  if (much < 0.01) discard;
+  o = texelFetch(uTex, ivec2(gl_FragCoord.xy / uPx), 0) * much;
 }
 )";
 // Ambient occlusion from view depth

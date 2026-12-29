@@ -122,7 +122,8 @@ public:
   bool SandAt(float wx, float wy) const;        // the sand of the desert, where one leaves footprints
   int DepthAt(float wx, float wy) const;        // around Death Mountain: 1 the sky, 2 the chasm, 0 the mountain itself
   float DepthEdge(float wx, float wy) const;    // 1 far inside of them, 0 on the mountain
-  float GroundAt(float wx, float wy) const;
+  float GroundAt(float wx, float wy, bool below = false) const;  // below: of the lower floor, if there is one under a bridge
+  bool UnderBridge(float wx, float wy) const;  // the lower floor goes on there below the upper one
   bool WaterAt(float wx, float wy) const;
   bool FloorAt(float wx, float wy) const {  // inside: the floor of a room one sees
     const int x = (int)std::floor((wx - x0_) / 8), y = (int)std::floor((wy - y0_) / 8);
@@ -177,7 +178,7 @@ private:
   static float ThingHeight(int rows);
   enum Furniture { kNoFurniture, kBarrel, kStool, kRoomTable, kBed, kShelf, kFigure, kFigureWithTablet, kSkullBowl, kTorch, kPedestal, kFireBowl, kColdBowl, kChest, kOpenChest, kBasin, kBottle, kSpikes };
   void EmitFurniture(int which, int wide, int rows, float x, float z, float u, float v, float level);
-  void EmitThing(bool rail, const std::vector<uint8_t> &on, int wide, int rows, uint8_t attr, float u, float v, float level);
+  void EmitThing(bool rail, const std::vector<uint8_t> &on, int wide, int rows, uint8_t attr, float u, float v, float level, float high);  // high: 0 as usual
   float RoomGround(float fx, float fy) const;
   bool room_ = false;
   std::vector<Fire> fires_;
@@ -186,6 +187,8 @@ private:
   float lid_h_ = 0;     // height of the walls, where it lies too
   std::vector<uint8_t> open_;  // pixels at that height from which one looks into a room
   void EmitLid(const Hd2dScene &s, std::vector<std::vector<Vertex>> &rows);
+  enum { kNoFloor = 9999 };
+  std::vector<float> room_under_;            // height of the lower floor below a bridge, else kNoFloor
   std::vector<float> room_high_, room_low_;  // height of the floor at the northern and southern edge of each cell
   std::vector<uint8_t> room_door_;           // 1: cells of doors, which lead through a wall, 3: of walls, 2: nothing one sees, 0: the room
 

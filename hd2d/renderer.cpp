@@ -446,6 +446,10 @@ private:
   bool grand_ = false;           // a medallion, not only a weapon
   std::vector<Scorch> scorch_;
   GLuint key_tex_ = 0, key_fbo_ = 0;
+  Shader *mirror_sh_ = nullptr, *mirror_soft_sh_ = nullptr, *mirror_mix_sh_ = nullptr;
+  Target mirror_, mirror_soft_;
+  GLuint mirror_fbo_ = 0;
+  float wet_ = 0;  // puddles: grow in the rain, dry up afterwards
   Shader *smoke_sh_ = nullptr, *copy_sh_ = nullptr, *shade_sh_ = nullptr;
   int shades_ = 0;  // vertices of the dark trails, the last ones of ghosts_
   Target smoke_;
@@ -453,6 +457,7 @@ private:
   void Weapons(const Hd2dScene &s, bool on, bool tick);
   void DrawKeyShadows();
   void SetKeys(const Shader &sh);
+  void DrawMirror(const Mat4 &vp, const Vec3 &eye, const Vec3 &fwd, float time, int rw, int rh);
   void DrawSmoke(const Mat4 &vp, const Vec3 &eye, const Vec3 &fwd, float ground, float time, int rw, int rh);
   void MoveCloak(const Hd2dScene &s, float time, float dt);
   void DrawCloak(const Shader &then);
@@ -504,6 +509,7 @@ void Renderer::Init() {
   shadow_sh_ = new Shader(kShadowVs, kShadowFs);
   scene_sh_ = new Shader(kSceneVs, kSceneFs);
   ao_sh_ = new Shader(kScreenVs, kAoFs);
+  mirror_sh_ = new Shader(kScreenVs, kMirrorFs), mirror_soft_sh_ = new Shader(kScreenVs, kMirrorSoftFs), mirror_mix_sh_ = new Shader(kScreenVs, kMirrorMixFs);
   smoke_sh_ = new Shader(kScreenVs, kSmokeFs);
   copy_sh_ = new Shader(kScreenVs, "#version 330 core\nin vec2 uv; layout(location=0) out vec4 o; uniform sampler2D uTex; void main() { o = vec4(texture(uTex, uv).rgb, 0); }");
   blur_sh_ = new Shader(kScreenVs, kBlurFs);
@@ -563,11 +569,11 @@ void Renderer::UploadSprites(const Hd2dScene &s, const Mat4 &vp, int width, int 
   // How close to the camera each part stands. Some reach further south than the feet, like a sword or the
   // foot of a step, and come closer for that. What the game draws in front of them must come along.
   std::vector<float> near(s.num_parts);
-  auto ground = [&](const Hd2dPart &p, float y) { return p.in_air ? link_h_ : p.level_x >= 0 ? terrain_.GroundAt(p.level_x, p.level_y) : terrain_.GroundAt(p.foot_x, y); };
+  auto ground = [&](const Hd2dPart &p, float y) { return p.in_air ? link_h_ : p.level_x >= 0 ? terrain_.GroundAt(p.level_x, p.level_y, p.below) : terrain_.GroundAt(p.foot_x, y, p.below); };
   for (int i = s.num_parts - 1; i >= 0; i--) {
     const Hd2dPart &p = s.parts[i];
     near[i] = p.base_y + ground(p, p.base_y);
-    if (!p.in_air && p.level_x < 0) near[i] = std::max(near[i], terrain_.LadderFront(p.foot_x, p.base_y));
+    if (!p.in_air && p.level_x < 0 && !(p.below && terrain_.UnderBridge(p.foot_x, p.base_y))) near[i] = std::max(near[i], terrain_.LadderFront(p.foot_x, p.base_y));
     for (int k = i + 1; k < s.num_parts && p.figure >= 0; k++)
       if (s.parts[k].figure == p.figure) { near[i] = std::max(near[i], near[k]); break; }
   }
@@ -755,11 +761,13 @@ void Renderer::UploadSprites(const Hd2dScene &s, const Mat4 &vp, int width, int 
         for (int side = -8; side <= 8; side += 8) front = std::max(front, std::min(p.foot_y - up + terrain_.GroundAt(p.foot_x + side, p.foot_y - up) + 3, at + 40));
     }
     const float cz = z + front - near[i];
-    auto depth = [&](float y) {
-      const float cy = (front - y) * kStretch;
-      return (vp.m[2] * wx + vp.m[6] * cy + vp.m[10] * cz + vp.m[14]) / (vp.m[3] * wx + vp.m[7] * cy + vp.m[11] * cz + vp.m[15]);
+    auto depth = [&](float y, float back) {
+      const float cy = (front - y) * kStretch, bz = cz - back;
+      return (vp.m[2] * wx + vp.m[6] * cy + vp.m[10] * bz + vp.m[14]) / (vp.m[3] * wx + vp.m[7] * cy + vp.m[11] * bz + vp.m[15]);
     };
-    const float low = depth(p.foot_y), slope = (depth(p.foot_y - 32 * InTheAir()) - low) / 32;
+    // Bridges are lower than most heads. Who walks below one leans back in depth, so that it hides all of him.
+    const float upright = p.below && terrain_.UnderBridge(p.foot_x, p.foot_y) ? 0.4f : 1;
+    const float low = depth(p.foot_y, 0), slope = (depth(p.foot_y - 32 * upright * InTheAir(), 32 * (1 - upright)) - low) / 32;
     a.nz = d.nz = low + (p.foot_y - p.y) * slope, b.nz = c.nz = low + (p.foot_y - p.y - p.size) * slope;
     // Who goes through a door disappears in its opening: beyond a line on the wall nothing of him is left.
     float edge = 0;
@@ -1019,7 +1027,7 @@ void Renderer::GatherLamps(const Hd2dScene &s, float time, float dt) {
     // Each fire flickers in its own time. It also moves a little, and with it the shadows.
     const float own = a.torch ? a.l.x * 0.37f + a.l.y * 0.23f : i * 1.9f, t = std::fmod(time, 1000.0f);
     const float power = a.l.flickers ? 0.92f + 0.05f * std::sin(t * 11 + own) + 0.05f * std::sin(t * 17.3f + own * 2) + 0.03f * std::sin(t * 5.1f + own * 3) : 1;
-    const float way = a.l.flickers ? 1.3f : 0, much = room ? 1.0f : 0.75f, g = terrain_.GroundAt(a.l.x, a.l.y);
+    const float way = a.l.flickers ? 1.3f : 0, much = room ? 1.0f : 0.75f, g = terrain_.GroundAt(a.l.x, a.l.y, a.l.below);
     lamp_[i][0] = a.l.x + way * std::sin(t * 7 + own), lamp_[i][1] = g + a.l.height, lamp_[i][2] = a.l.y + g + way * std::sin(t * 9.1f + own * 2), lamp_[i][3] = a.l.reach * (0.96f + 0.04f * power);
     lamp_colour_[i][0] = std::pow(a.l.r, 1.6f) * power * much, lamp_colour_[i][1] = std::pow(a.l.g, 1.6f) * power * much, lamp_colour_[i][2] = std::pow(a.l.b, 1.6f) * power * much;
     const int cx = (int)std::floor((a.l.x - s.x0) / 8), cy = (int)std::floor((a.l.y - s.y0) / 8);
@@ -1255,7 +1263,7 @@ void Renderer::Weapons(const Hd2dScene &s, bool on, bool tick) {
         const float t = (i + 1.0f) / steps, r = ra + (rb - ra) * t;
         for (int n = 0; n < 2 && slash; n++) {
           const float far = r - 1.5f - 3 * n;
-          effects_.Trail(mx + far * std::cos(a + turn * t), s.focus_y, terrain_.GroundAt(s.focus_x, s.focus_y), s.focus_y - (my + far * std::sin(a + turn * t)), blade * 0.6f);
+          effects_.Trail(mx + far * std::cos(a + turn * t), s.focus_y, terrain_.GroundAt(s.focus_x, s.focus_y, s.below), s.focus_y - (my + far * std::sin(a + turn * t)), blade * 0.6f);
         }
         if (!slash) effects_.Burst(terrain_, mx + r * std::cos(a + turn * t), my + r * std::sin(a + turn * t), now.z, 1, 4, kMagic);
       }
@@ -1350,6 +1358,24 @@ static Mat4 Inverse(const Mat4 &a) {
   Mat4 r;
   for (int i = 0; i < 16; i++) r.m[i] = (float)m[i % 4][4 + i / 4];
   return r;
+}
+
+// Blurred reflections in water and puddles, in pixels as large as those of the figures.
+void Renderer::DrawMirror(const Mat4 &vp, const Vec3 &eye, const Vec3 &fwd, float time, int rw, int rh) {
+  const int px = std::max((int)std::round(rh / (2 * kTanHalfFov * kDistance)), 1);
+  const int w = (rw + px - 1) / px, h = (rh + px - 1) / px;
+  mirror_.Resize(w, h, GL_RGBA16F), mirror_soft_.Resize(w, h, GL_RGBA16F);
+  glDisable(GL_BLEND), glDisable(GL_DEPTH_TEST), glBindVertexArray(empty_vao_);
+  mirror_sh_->Use(), mirror_sh_->Set("uTex", 0), mirror_sh_->Set("uAux", 1), mirror_sh_->Set("uBack", Inverse(vp)), mirror_sh_->Set("uViewProj", vp);
+  mirror_sh_->Set("uEye", eye), mirror_sh_->Set("uFwd", fwd), mirror_sh_->Set("uSize", (float)rw, (float)rh), mirror_sh_->Set("uPx", (float)px), mirror_sh_->Set("uTime", std::fmod(time, 1000.0f));
+  BindTex(1, scene_aux_), BindTex(0, scene_color_), Pass(mirror_);
+  mirror_soft_sh_->Use(), mirror_soft_sh_->Set("uTex", 0), BindTex(0, mirror_.tex), Pass(mirror_soft_);
+  if (!mirror_fbo_) glGenFramebuffers(1, &mirror_fbo_);  // the picture alone, its depth is read meanwhile
+  glBindFramebuffer(GL_FRAMEBUFFER, mirror_fbo_), glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, scene_color_, 0);
+  glViewport(0, 0, rw, rh), glEnable(GL_BLEND), glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+  mirror_mix_sh_->Use(), mirror_mix_sh_->Set("uTex", 0), mirror_mix_sh_->Set("uAux", 1), mirror_mix_sh_->Set("uPx", (float)px);
+  BindTex(1, scene_aux_), BindTex(0, mirror_soft_.tex), glDrawArrays(GL_TRIANGLES, 0, 3);
+  glDisable(GL_BLEND), glEnable(GL_DEPTH_TEST), glBindFramebuffer(GL_FRAMEBUFFER, scene_fbo_);
 }
 
 void Renderer::DrawSmoke(const Mat4 &vp, const Vec3 &eye, const Vec3 &fwd, float ground, float time, int rw, int rh) {
@@ -1639,7 +1665,7 @@ void Renderer::DrawWarp(const Hd2dScene &s, int rw, int rh, const float (&ring)[
   if (warp_w_ != rw || warp_h_ != rh) {
     warp_w_ = rw, warp_h_ = rh;
     glBindTexture(GL_TEXTURE_2D, warp_color_), glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, rw, rh, 0, GL_RGBA, GL_FLOAT, nullptr);
-    glBindTexture(GL_TEXTURE_2D, warp_aux_), glTexImage2D(GL_TEXTURE_2D, 0, GL_R32F, rw, rh, 0, GL_RED, GL_FLOAT, nullptr);
+    glBindTexture(GL_TEXTURE_2D, warp_aux_), glTexImage2D(GL_TEXTURE_2D, 0, GL_RG32F, rw, rh, 0, GL_RG, GL_FLOAT, nullptr);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, warp_color_, 0);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, warp_aux_, 0);
   }
@@ -1757,10 +1783,10 @@ bool Renderer::Draw(GLuint flat_tex, int flat_w, int flat_h, GLuint target, int 
       for (const auto &c : changed) glBufferSubData(GL_ARRAY_BUFFER, c.first * sizeof(Vertex), (c.second - c.first) * sizeof(Vertex), terrain_.vertices().data() + c.first);
     } else {
     // Another area counts its heights from another level. Nobody shall see that.
-    float before = terrain_.GroundAt(s.focus_x, s.focus_y);
+    float before = terrain_.GroundAt(s.focus_x, s.focus_y, s.below);
     terrain_.SetLeafPitch(pitch);
     terrain_.Build(s);
-    before = terrain_.GroundAt(s.focus_x, s.focus_y) - before;
+    before = terrain_.GroundAt(s.focus_x, s.focus_y, s.below) - before;
     smooth_ground_ += before, link_h_ += before;
     const auto &v = terrain_.vertices();
     glBindBuffer(GL_ARRAY_BUFFER, map_vbo_);
@@ -1780,7 +1806,7 @@ bool Renderer::Draw(GLuint flat_tex, int flat_w, int flat_h, GLuint target, int 
     jump_front_ = s.jump.y + land;
     jump_id_ = s.jump.id, jump_left_ = s.jump.left;
   } else if (!s.in_pipe || !have_ground_) {  // a pipe stays at the height of its mouth
-    link_h_ = terrain_.GroundAt(s.focus_x, s.focus_y);
+    link_h_ = terrain_.GroundAt(s.focus_x, s.focus_y, s.below);
   }
   // The picture starts and stops a little later than Link. Another place far away is there at once.
   float view_x = s.view_x, view_y = s.view_y;
@@ -1960,7 +1986,7 @@ bool Renderer::Draw(GLuint flat_tex, int flat_w, int flat_h, GLuint target, int 
     glBindTexture(GL_TEXTURE_2D, scene_color_);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, rw, rh, 0, GL_RGBA, GL_FLOAT, nullptr);
     glBindTexture(GL_TEXTURE_2D, scene_aux_);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_R32F, rw, rh, 0, GL_RED, GL_FLOAT, nullptr);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RG32F, rw, rh, 0, GL_RG, GL_FLOAT, nullptr);
     glBindTexture(GL_TEXTURE_2D, scene_depth_);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH24_STENCIL8, rw, rh, 0, GL_DEPTH_STENCIL, GL_UNSIGNED_INT_24_8, nullptr);
     glBindFramebuffer(GL_FRAMEBUFFER, scene_fbo_);
@@ -2027,6 +2053,9 @@ bool Renderer::Draw(GLuint flat_tex, int flat_w, int flat_h, GLuint target, int 
   scene_sh_->Set("uRealm", dark_land ? (float)(realm_ - kHd2dMood_Skull + 1) : 0.0f), scene_sh_->Set("uRealmMix", realm_mix_);
   if (dark_land && s.mood == kHd2dMood_Pyramid) scene_sh_->Set("uFlash", Effects::Flash(time));
   scene_sh_->Set("uCoverMix", !s.cover_on || own_fog ? 0.0f : s.cover_dark ? -1.0f : s.cover_half ? 0.5f : 1.0f), scene_sh_->Set("uCoverFigures", s.cover_figures ? 1.0f : 0.0f);
+  if (!effects_on_ || terrain_.indoors()) wet_ = 0;
+  else wet_ = !s.rain ? std::max(wet_ - std::min(dt, 0.05f) / 40, 0.0f) : at_once ? 1.0f : std::min(wet_ + std::min(dt, 0.05f) / 6, 1.0f);
+  scene_sh_->Set("uWet", wet_);
   scene_sh_->Set("uRain", s.rain ? 1.0f : 0.0f);
   scene_sh_->Set("uNight", Vec3{ s.night[0], s.night[1], s.night[2] });
   scene_sh_->Set("uCoverBehind", s.cover_behind ? 1.0f : 0.0f);
@@ -2040,7 +2069,7 @@ bool Renderer::Draw(GLuint flat_tex, int flat_w, int flat_h, GLuint target, int 
     iris_at[0] = (px / w * 0.5f + 0.5f) * width, iris_at[1] = (py / w * 0.5f + 0.5f) * height;
     scene_sh_->Set("uWindow", Vec3{ (px / w * 0.5f + 0.5f) * rw, (py / w * 0.5f + 0.5f) * rh, 34 * rh / (2 * half_h) });
   }
-  scene_sh_->Set("uLinkAt", Vec3{ s.focus_x, ground, s.focus_y }), scene_sh_->Set("uReveal", reveal_), scene_sh_->Set("uFront", 0.0f);
+  scene_sh_->Set("uLinkAt", Vec3{ s.focus_x, ground, s.focus_y }), scene_sh_->Set("uBelow", s.below && terrain_.UnderBridge(s.focus_x, s.focus_y - 4) ? 1.0f : 0.0f), scene_sh_->Set("uReveal", reveal_), scene_sh_->Set("uFront", 0.0f);
   SetLamps(*scene_sh_);
   MoveCloak(s, time, dt);
   DrawGeometry(*scene_sh_);
@@ -2058,6 +2087,7 @@ bool Renderer::Draw(GLuint flat_tex, int flat_w, int flat_h, GLuint target, int 
     glBindVertexArray(spr_vao_), glDrawArrays(GL_TRIANGLES, spr_count_ - cloak_count_ - ghosts_, ghosts_ - shades_);
     glColorMaski(1, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE), glDisable(GL_BLEND), glDepthMask(GL_TRUE);
   }
+  if (effects_on_ && !s.nowhere) DrawMirror(vp, eye, fwd, time, rw, rh);
   if (s.rain) DrawRain(vp, at, time, rw, rh);
   else if (filters_ && !s.dark && !s.nowhere) DrawMotes(vp, at, time, rh);
   if (s.falls) DrawSpray(s, vp, time, rw, rh);
