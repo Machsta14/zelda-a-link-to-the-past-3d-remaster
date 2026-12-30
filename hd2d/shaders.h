@@ -349,7 +349,7 @@ void main() {
     }
   }
   // Over the southern walls the pattern fades in smoothly from their upper edge downwards. Around Link both are nearly gone.
-  float alpha = uFront > 1.5 && uFront < 2.5 ? mix(1.0, mix(0.1, 1.0, away), uReveal) : 1.0;
+  float alpha = uFront > 1.5 && uFront < 2.5 ? mix(1.0, mix(0.45, 1.0, away), uReveal) : 1.0;
   if (mat > 0.01 && mat < 0.03) {  // solid at its foot, at its upper edge only a fifth is left
     float high = clamp((floor(world.y / 1.22 + 0.01) + 0.5) / max(uWallTop, 1.0), 0.0, 1.0);
     alpha = min(uGlass, mix(1.0, 0.2, high)) * mix(0.1, 1.0, away);

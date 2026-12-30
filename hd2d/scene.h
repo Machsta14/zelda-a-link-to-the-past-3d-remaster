@@ -235,6 +235,8 @@ typedef struct Hd2dScene {
   bool room_scroll;           // walking between rooms through a doorway or an open passage
   bool in_mouth;              // he climbs into a pipe or out of it,
   bool caped;                 // he wears the magic cape
+  bool fades;                 // the picture gets dark on the way into another place, or light again after it
+  bool passing;               // he goes through a door: what hides him there does so on purpose
   bool deep_in;               // so far that nothing of him shows any more
   bool in_pipe;               // he is on his way through a pipe, nobody sees him
   Hd2dJump jump;

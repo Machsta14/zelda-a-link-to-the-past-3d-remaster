@@ -2179,6 +2179,8 @@ static const Hd2dScene *Capture(void) {
   }
   const bool opens = main_module_index == 16 || (main_module_index == 7 && submodule_index == 15);
   s.iris = main_module_index != 15 && !opens && !(main_module_index == 18 && submodule_index == 3) ? -1 : (opens && !(main_module_index == 16 ? submodule_index : subsubmodule_index)) ? 0 : IntMin(spotlight_var1, 126) / 126.0f;
+  s.fades = !s.warp && !s.indoors && (main_module_index == 11 || (main_module_index == 9 && submodule_index >= 23 && submodule_index <= 42));
+  s.passing = main_module_index == 15 || main_module_index == 16 || (main_module_index == 9 && submodule_index == 10) || (main_module_index == 7 && (submodule_index == 1 || submodule_index == 2 || submodule_index == 15));
   s.iris_px = main_module_index == 14 && submodule_index == 5 && subsubmodule_index >= 2 ? spotlight_var1 : 0;
   if (s.iris_px) s.iris = 0.3f;
   s.shake_x = (int16)bg1_x_offset, s.shake_y = (int16)bg1_y_offset;

@@ -172,6 +172,7 @@ class MapTexture {
   // The shores at Zora's waterfall are drawn like those of all other ponds, only in other colours: blue instead of dark
   // earth. They get the usual ones, as dark as the rest while the picture is faded. [1]: for the tiles with the edge itself.
   uint16_t shore_pal_[2][128];
+  int level_ = 16;  // how light the neighbours are drawn, 16: as they are
   static constexpr int kEdge = 10 << 10, kEdge2 = 2 << 5 | 14 << 10;
   void ShoreColours(const Hd2dScene &s) {
     static const int kFrom[][2] = {
@@ -226,7 +227,14 @@ public:
       any |= pal_changed[i];
     }
     memcpy(pal_, s.cgram, sizeof(pal_));
-    if (!any && !unsent_ && version_ == s.map_version) return;
+    // The neighbours have colours of their own. While the game fades the picture they get dark with the rest, in 16 steps.
+    int now = 0, full = 0;
+    for (int i = 0; i < 128 && s.fades; i++)
+      for (int k = 0; k < 15; k += 5) now += s.cgram[i] >> k & 31, full += s.full_colours[i] >> k & 31;
+    const int level = full && now < full ? (now * 16 + full / 2) / full : 16;
+    const bool other_level = level != level_;
+    level_ = level;
+    if (!any && !unsent_ && !other_level && version_ == s.map_version) return;
     version_ = s.map_version;
     if (s.falls) ShoreColours(s);
     int lo = rows_, hi = -1;
@@ -251,9 +259,18 @@ public:
         // A neighbour keeps its tiles and colours, only its water moves along.
         const Hd2dLook *look = look_index ? &s.looks[look_index - 1] : nullptr;
         bool live = !look || (look->moves && (unsigned)((t & 0x3ff) - kHd2dMovingTile) < kHd2dMovingTiles);
-        if (!all && t == words_[i] && look_index == look_[i] && !(live && tile_changed[t & 0x3ff]) && !(!look && pal_changed[t >> 10 & 7])) continue;
+        if (!all && t == words_[i] && look_index == look_[i] && !(live && tile_changed[t & 0x3ff]) && !(!look && pal_changed[t >> 10 & 7]) && !(look && other_level)) continue;
         words_[i] = t, look_[i] = look_index;
         const uint16_t *colours = look ? look->colours : pal_;
+        uint16_t dim[128];
+        if (look && level_ < 16) {
+          const uint16_t *from = look->colours + (t >> 10 & 7) * 16;
+          for (int p = 0; p < 16; p++) {
+            uint16_t &to = dim[(t >> 10 & 7) * 16 + p] = 0;
+            for (int k = 0; k < 15; k += 5) to |= ((from[p] >> k & 31) * level_ / 16) << k;
+          }
+          colours = dim;
+        }
         if (s.falls && !look) colours = shore_pal_[ShoreTile(s, t)];
         DrawCell(x, y, t, live ? chars_ : look->chars, colours);
         // Only half of the outermost tile of a diagonal wall is wall. The rest is marked for the shader, which leaves it out.
@@ -584,6 +601,7 @@ private:
   GLuint seen_[2] = {};            // queries: his pixels, and the hidden ones
   bool asked_ = false, hidden_ = false;
   bool in_mouth_ = false;          // Link climbs into a pipe
+  bool passing_ = false;           // he goes through a door
   float reveal_ = 0;               // how far it is open
   float view_top_ = 0, view_bottom_ = 0;
   GLuint cover_tex_ = 0;
@@ -1587,6 +1605,7 @@ void Renderer::DrawGeometry(const Shader &sh) {
     }
     glMultiDrawArrays(GL_TRIANGLES, first, count, Terrain::kLayers);
     if (fades_) DrawFading(sh);
+    if (open) glStencilFunc(GL_ALWAYS, 3, 7);  // the figures, as in a room
     DrawSprites(&sh == scene_sh_);
     if (&sh == scene_sh_) DrawCloak(sh);
     if (open) DrawFront(sh, first, count), glDisable(GL_STENCIL_TEST);
@@ -1647,7 +1666,8 @@ void Renderer::DrawFading(const Shader &sh) {
   glBindVertexArray(ground_.vao);
 }
 
-// What hides Link, drawn over everything else. In the window one sees through it, but only where there is something behind.
+// What hides Link, drawn over everything else. It stays as solid as it is: only the figures behind it shine through,
+// so that no hole follows him under a bridge or a roof.
 void Renderer::DrawFront(const Shader &sh, const GLint *first, const GLsizei *count) {
   glBindVertexArray(ground_.vao);
   auto draw = [&](float front) {
@@ -1659,7 +1679,9 @@ void Renderer::DrawFront(const Shader &sh, const GLint *first, const GLsizei *co
   glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
   glStencilFunc(GL_EQUAL, 0, 7), glStencilOp(GL_KEEP, GL_KEEP, GL_INVERT), glStencilMask(2);
   draw(3);
-  glStencilMask(255), glStencilOp(GL_KEEP, GL_KEEP, GL_KEEP), glStencilFunc(GL_NOTEQUAL, 0, 7);
+  glStencilMask(255), glStencilOp(GL_KEEP, GL_KEEP, GL_KEEP), glStencilFunc(GL_NOTEQUAL, 3, 7);
+  draw(3);
+  glStencilFunc(GL_EQUAL, 3, 7);
   glEnablei(GL_BLEND, 0), glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA), glColorMaski(1, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
   draw(2);
   glDisable(GL_BLEND), glColorMaski(1, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
@@ -1679,6 +1701,7 @@ void Renderer::LookForLink(const Shader &sh) {
     }
   }
   if (in_mouth_) hidden_ = false, reveal_ = 0;  // he disappears in it
+  if (passing_) hidden_ = false;
   reveal_ = std::min(std::max(reveal_ + (hidden_ ? 0.1f : -0.1f), 0.0f), 1.0f);
   if (asked_) return;
   if (link_first_.empty()) { hidden_ = false; return; }
@@ -1950,7 +1973,7 @@ bool Renderer::Draw(GLuint flat_tex, int flat_w, int flat_h, GLuint target, int 
   new_share_ += std::min(dt, 0.05f) / 0.45f;
   if (new_share_ >= 1 || !s.open_world || instant_) fades_ = nullptr;
   if (s.open_world && !in_land_) ahead_.Work(s, pitch, fades_);
-  in_mouth_ = s.in_mouth, warp_ = s.warp, nowhere_ = s.nowhere;
+  in_mouth_ = s.in_mouth, passing_ = s.passing, warp_ = s.warp, nowhere_ = s.nowhere;
   ground_.map.Update(s, terrain_.spare(), terrain_.painted());  // after the terrain, which knows the spare cells
   ground_.map.Flow(s, time);
   UploadHud(s);
@@ -2322,6 +2345,17 @@ bool Renderer::Draw(GLuint flat_tex, int flat_w, int flat_h, GLuint target, int 
     const float w = Dot(p - eye, fwd), px = vp.m[0] * p.x + vp.m[4] * p.y + vp.m[8] * p.z + vp.m[12], py = vp.m[1] * p.x + vp.m[5] * p.y + vp.m[9] * p.z + vp.m[13];
     iris_at[0] = (px / w * 0.5f + 0.5f) * width, iris_at[1] = (py / w * 0.5f + 0.5f) * height;
     scene_sh_->Set("uWindow", Vec3{ (px / w * 0.5f + 0.5f) * rw, (py / w * 0.5f + 0.5f) * rh, 34 * rh / (2 * half_h) });
+    // On his way out he walks on behind the wall. The circle closes around the door, not around the bare wall.
+    float edge = 0;
+    const Terrain::Way way = s.iris >= 0 && terrain_.indoors() ? terrain_.DoorAt(s.focus_x, s.focus_y, &edge) : Terrain::kNoDoor;
+    if (way != Terrain::kNoDoor) {
+      const bool across = way == Terrain::kWest || way == Terrain::kEast;
+      const float g = across ? terrain_.GroundAt(edge, s.focus_y) : terrain_.GroundAt(s.focus_x, edge);
+      const Vec3 d{ across ? edge : s.focus_x, (g + 10) * kStretch, (across ? s.focus_y : edge) + g };
+      const float dw = Dot(d - eye, fwd);
+      iris_at[0] = ((vp.m[0] * d.x + vp.m[4] * d.y + vp.m[8] * d.z + vp.m[12]) / dw * 0.5f + 0.5f) * width;
+      iris_at[1] = ((vp.m[1] * d.x + vp.m[5] * d.y + vp.m[9] * d.z + vp.m[13]) / dw * 0.5f + 0.5f) * height;
+    }
   }
   scene_sh_->Set("uLinkAt", Vec3{ s.focus_x, ground, s.focus_y }), scene_sh_->Set("uBelow", s.below && terrain_.UnderBridge(s.focus_x, s.focus_y - 4) ? 1.0f : 0.0f), scene_sh_->Set("uReveal", reveal_), scene_sh_->Set("uFront", 0.0f);
   SetLamps(*scene_sh_);
