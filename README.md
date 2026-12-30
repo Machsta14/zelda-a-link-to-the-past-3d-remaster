@@ -213,6 +213,7 @@ Controllers work too, with the buttons in their SNES positions. Press the left s
 | M | Glow and depth of field on / off |
 | E | Effects on / off |
 | F | Show the frame rate |
+| N | Map in a second window |
 | Shift+F1 … F10 | Save a snapshot |
 | F1 … F10 | Load a snapshot |
 | 1 … 9 | Load a snapshot too: 1 is the one from F2, 2 the one from F3 and so on |
@@ -233,7 +234,7 @@ Choose with up and down, open a page with **Enter**, change a value with left an
 ```
 Settings
 ├── Graphics
-│   ├── 3D view, Full screen, VSync, 3D resolution, Show frame rate
+│   ├── 3D view, Full screen, VSync, 3D resolution, Show frame rate, Map window
 │   ├── Camera           angle, boss camera, soft camera, seamless overworld
 │   ├── Effects          glow and depth, day and night, every single effect
 │   └── Picture filters  smoothing, scanlines, grayscale, tube (CRT), TV signal
@@ -252,6 +253,7 @@ Settings
 | **VSync** | on | Waits for the screen with each picture, so no picture is torn in two. The game runs at the same speed either way |
 | **3D resolution** | 100% | How finely the 3D world is drawn: 100%, 75% or 50%. Less is faster but softer |
 | **Show frame rate** | off | Frames per second in the corner. Same as **F** |
+| **Map window** | off | A second window with a live map: the world with Link and the marked places, in a dungeon its floors. It opens on a second screen if there is one. Click the world to come closer, or a floor to look at it. Same as **N** |
 | **Camera → Camera angle** | 41 degrees | How steeply the camera looks down: 40 (lower, you see further ahead) to 55 (almost from above, like the original). The picture follows while you change it, Enter goes back to 41 |
 | **Camera → Boss camera** | on | The camera moves closer to a boss, and strong hits shake the picture |
 | **Camera → Soft camera** | on | The camera follows Link with a slight delay instead of sticking to him |
