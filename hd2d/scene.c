@@ -1098,7 +1098,8 @@ static int AddWeapons(Hd2dScene *s) {
     w->x = link_x_coord + kTipX[d], w->y = link_y_coord + kTipY[d], w->z = 9;
   }
   // The blade itself, while Link strikes.
-  if (sword && button_b_frames >= 1 && button_b_frames < 9 && link_sword_type >= 1 && link_sword_type <= 4 && player_oam_x_offset != 0x80) {
+  // Only in the steps in which the blow really hits, and never further than it does.
+  if (sword && button_b_frames >= 3 && button_b_frames <= 6 && link_sword_type >= 1 && link_sword_type <= 4 && player_oam_x_offset != 0x80) {
     // Its very tip in each step of the blow, measured in the picture of the game. y is a row of the picture, not of the ground.
     static const int8 kTip[2][4][8][2] = {{  // the first sword is shorter
       { { 22, 6 }, { 17, -1 }, { 13, -5 }, { 9, -9 }, { 2, -12 }, { -4, -7 }, { -9, 1 }, { -10, 8 } },
@@ -1112,7 +1113,14 @@ static int AddWeapons(Hd2dScene *s) {
       { { 17, -1 }, { 26, -1 }, { 30, 4 }, { 33, 7 }, { 39, 15 }, { 32, 25 }, { 27, 33 }, { 17, 34 } },
     }};
     const int8 *tip = kTip[link_sword_type > 1][link_direction_facing >> 1 & 3][button_b_frames - 1];
-    w->shots[10].kind = kHd2dShot_Slash, w->shots[10].x = link_x_coord + tip[0] + 0.5f, w->shots[10].y = link_y_coord + tip[1] + 0.5f, w->shots[10].z = 0;
+    SpriteHitBox hb;
+    Player_SetupActionHitBox(&hb);
+    if (hb.r8_xhi != 0x80) {
+      const int left = (int16)(hb.r0_xlo | hb.r8_xhi << 8), top = (int16)(hb.r1_ylo | hb.r9_yhi << 8);
+      const int x = IntMin(IntMax((int16)(link_x_coord + tip[0]), left), left + hb.r2);
+      const int y = IntMin(IntMax((int16)(link_y_coord + tip[1]), top), top + hb.r3);
+      w->shots[10].kind = kHd2dShot_Slash, w->shots[10].x = x + 0.5f, w->shots[10].y = y + 0.5f, w->shots[10].z = 0;
+    }
   }
   if (s->spell.kind) { held[0] = held[1] = held[2] = 0; return 0; }
   for (int n = 0; n < 3; n++) {
@@ -1331,6 +1339,8 @@ static void CaptureSprites(Hd2dScene *s, int only, int without) {
       if (main_module_index == 18 && ow.kind == kHd2dOwner_None && !letters) ow = (Owner){ kHd2dOwner_Link, 0 };  // the fairy that brings him back
       // The glitter of the red boomerang and of silver arrows: they have a dark trail here.
       if (ow.kind == kHd2dOwner_Ancilla && ancilla_type[ow.index] == 0x3c && button_b_frames < 9 && AnyShade()) continue;
+      // The glitter of a blow (0x26) and of the spin (0x2a, 0x2b): our own smear and whirl stand in for it.
+      if (ow.kind == kHd2dOwner_Ancilla && (ancilla_type[ow.index] == 0x26 || ancilla_type[ow.index] == 0x2a || ancilla_type[ow.index] == 0x2b) && Hd2d_Shows(kHd2dFx_Sword)) continue;
       const bool hook = ow.kind == kHd2dOwner_Ancilla && ancilla_type[ow.index] == 0x1f;
       if (ow.kind == kHd2dOwner_Ancilla && IsHeldByLink(ow.index)) ow = (Owner){ kHd2dOwner_Link, 0 };
       int ext = caped ? g_cape_ext[i - g_cape_first] : bytewise_extended_oam[i];

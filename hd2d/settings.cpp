@@ -18,7 +18,7 @@ extern "C" {
 #include "snes/ppu.h"
 }
 
-Hd2dPrefs g_hd2d_prefs = { 1, 1, 1, 1, 1, 1, 0, 128, 1, 100, 0, 0, 0, 0, {}, 0, 0, 0, 0, -1, 0, 1 };
+Hd2dPrefs g_hd2d_prefs = { 1, 1, 1, 1, 1, 1, 0, 128, 1, 100, 0, 0, 0, 0, {}, 0, 0, 0, 0, -1, 0, 1, 1 };
 
 namespace {
 #if defined(__APPLE__) && !defined(TRY_BORDERLESS)
@@ -221,7 +221,7 @@ void Change(int item, int by) {  // by 0: the main button
     if (by) return;
     const int german = p.german, full = p.fullscreen, game = p.game_language;
     const bool music = p.own_music != 0;
-    p = Hd2dPrefs{ 1, 1, 1, 1, 1, 1, full, 128, german, 100, 0, 0, 0, 0, {}, 0, 0, 0, 0, game, 0, 1 };
+    p = Hd2dPrefs{ 1, 1, 1, 1, 1, 1, full, 128, german, 100, 0, 0, 0, 0, {}, 0, 0, 0, 0, game, 0, 1, 1 };
     if (!music) SwitchMusic();
     SetPicture(0, true), SetPicture(1, false), SetPicture(2, true), SetPicture(3, false), hd2d::ClockSet(true), ApplyItems(), ResetControlKeys();
     break;

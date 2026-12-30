@@ -1399,24 +1399,30 @@ void Renderer::Weapons(const Hd2dScene &s, bool on, bool tick) {
         const float t = (i + 1.0f) / steps, r = ra + (rb - ra) * t;
         for (int n = 0; n < 2 && slash; n++) {
           const float far = r - 1.5f - 3 * n;
-          effects_.Trail(mx + far * std::cos(a + turn * t), s.focus_y, terrain_.FeetAt(s.focus_x, s.focus_y, s.focus_y, s.below), s.focus_y - (my + far * std::sin(a + turn * t)), blade * 0.6f);
+          effects_.Trail(mx + far * std::cos(a + turn * t), s.focus_y, terrain_.FeetAt(s.focus_x, s.focus_y, s.focus_y, s.below), s.focus_y - (my + far * std::sin(a + turn * t)), blade, n ? 0.25f : 0.55f);
         }
         if (!slash) effects_.Burst(terrain_, mx + r * std::cos(a + turn * t), my + r * std::sin(a + turn * t), now.z, 1, 4, kMagic);
       }
       break;
     }
-    case kHd2dShot_Spin: {  // one arc of light all around him
+    case kHd2dShot_Spin: {  // the air swirls in the wake of the blade: a thin bright edge, inside it a veil that thins out
       if (fresh) { ring(w.mid_x, w.mid_y, 110, 0.40f, blade); break; }
       if (way <= 0) break;
       const float a = std::atan2(old.y - w.mid_y, old.x - w.mid_x);
       float turn = std::atan2(now.y - w.mid_y, now.x - w.mid_x) - a;
       turn -= 6.28318f * std::round(turn / 6.28318f);
-      const int steps = std::max((int)(std::fabs(turn) * 24 / 1.6f), 1);
+      const int steps = std::max((int)(std::fabs(turn) * 24 / 1.5f), 1);
+      const Vec3 deep{ blade.x * blade.x, blade.y * blade.y, blade.z };
+      const Vec3 rim = (blade * 0.4f + Vec3{ 0.6f, 0.6f, 0.6f }) * 0.55f;
+      // how far out, how strong, how long it stays: the inner ones are gone first, so the wake ends in a point
+      static const float kVeil[5][3] = { { 24, 1.0f, 0.20f }, { 22, 0.30f, 0.17f }, { 20, 0.22f, 0.13f }, { 18, 0.15f, 0.10f }, { 16, 0.09f, 0.07f } };
       for (int i = 0; i < steps; i++) {
-        const float at = a + turn * (i + 1) / steps;
-        for (int r = 0; r < 3; r++) effects_.Burst(terrain_, w.mid_x + (25 - 3 * r) * std::cos(at), w.mid_y + (25 - 3 * r) * std::sin(at), now.z, 1, 4, blade);
+        const float at = a + turn * (i + 1) / steps, c = std::cos(at), sn = std::sin(at);
+        for (int k = 0; k < 5; k++) effects_.Wake(terrain_, w.mid_x + kVeil[k][0] * c, w.mid_y + kVeil[k][0] * sn, now.z, (k ? deep : rim) * kVeil[k][1], kVeil[k][2]);
+        // torn streaks of wind outside and inside of it
+        if (std::sin(at * 3.0f) > 0.35f) effects_.Wake(terrain_, w.mid_x + 28 * c, w.mid_y + 28 * sn, now.z + 2, deep * 0.35f, 0.12f);
+        if (std::sin(at * 4.0f + 2.0f) > 0.55f) effects_.Wake(terrain_, w.mid_x + 12 * c, w.mid_y + 12 * sn, now.z - 3, rim * 0.35f, 0.10f);
       }
-      if (tick) effects_.Burst(terrain_, now.x, now.y, now.z, 2, 8, blade, 0.5f);
       break;
     }
     }

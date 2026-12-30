@@ -330,12 +330,20 @@ public:
   // 4: light that stays where the blade was, 5: light that the blade draws in, 6: smoke, 7: cold mist, 8: splinters of
   // magic, 9: glitter that sinks slowly, 10: dust along the ground. 4, 5, 8 and 9 have the colour given.
   // One dot of a trail in the plane of Link's picture: up from his feet, in its pixels. ground: how high he stands.
-  void Trail(float x, float foot_y, float ground, float up, const Vec3 &colour) {
+  // plain: the smear of an ordinary blow. Without it the dot shines and glitters, as a charged one does.
+  void Trail(float x, float foot_y, float ground, float up, const Vec3 &colour, float plain = 0) {
     if (sparks_.size() >= 900) return;
     x -= 1, up -= 1;  // a dot is drawn from its corner on, 3 pixels wide at first
     // Low ones float in front of him instead of being half in the ground, seen at the same place.
     const float low = std::max(up, 9.0f);
-    sparks_.push_back({ { x, ground + low / (std::cos(g_pitch) * kStretch), foot_y + ground + (low - up) / std::sin(g_pitch) }, {}, 0, 0.16f + 0.16f * Noise(spark_id_++, 403), 4 });
+    sparks_.push_back({ { x, ground + low / (std::cos(g_pitch) * kStretch), foot_y + ground + (low - up) / std::sin(g_pitch) }, {}, 0, plain > 0 ? 0.11f : 0.16f + 0.16f * Noise(spark_id_++, 403), plain > 0 ? 11 : 4 });
+    sparks_.back().colour = plain > 0 ? Vec3{ plain, 0, 0 } : colour;
+  }
+  // One dot of the wake of a blade: it stands where it is and fades. The colour says how strong it is.
+  void Wake(const Terrain &terrain, float x, float y, float h, const Vec3 &colour, float life) {
+    if (sparks_.size() >= 2400) return;
+    const float g = terrain.GroundAt(x, y);
+    sparks_.push_back({ { x, g + h, y + g }, {}, 0, life, 12 });
     sparks_.back().colour = colour;
   }
   void Burst(const Terrain &terrain, float x, float y, float h, int count, int kind, const Vec3 &colour = { 1, 1, 1 }, float wild = 1) {
@@ -371,12 +379,14 @@ public:
       if (s.old > s.life) continue;
       if (s.kind == 1) s.v.x += 60 * dt * std::sin(time * 5 + s.p.y * 0.2f), s.v.y *= 1 - 0.5f * dt;
       else if (s.kind == 6 || s.kind == 7 || s.kind == 10) s.v = s.v * (1 - (s.kind == 10 ? 4.5f : 1.6f) * dt), s.v.y += (s.kind == 10 ? 2 : 10) * dt;
-      else if (s.kind != 4 && s.kind != 5 && s.kind != 9) s.v.y -= 210 * dt;
+      else if (s.kind != 4 && s.kind != 5 && s.kind != 9 && s.kind != 11 && s.kind != 12) s.v.y -= 210 * dt;
       s.p = s.p + s.v * dt;
       if (s.kind != 1 && (s.kind < 4 || s.kind == 8 || s.kind == 9) && s.v.y < 0 && s.p.y < g + 1) s.p.y = g + 1, s.v = { s.v.x * 0.45f, -s.v.y * 0.35f, s.v.z * 0.45f };
       const float part = s.old / s.life, a = std::min((1 - part) * 2.5f, 1.0f);
       const Vec3 at{ s.p.x, s.p.y * kStretch, s.p.z }, was{ s.p.x - s.v.x * 0.022f, (s.p.y - s.v.y * 0.022f) * kStretch, s.p.z - s.v.z * 0.022f };
       if (s.kind == 1) Ember(at, 1 - part, a);
+      else if (s.kind == 12) { const float k = 1 + (glow_ - 1) * 0.25f; Box(light_, at, 0, 0, 2, 2, { s.colour.x * k, s.colour.y * k, s.colour.z * k }, 1 - part); }
+      else if (s.kind == 11) Box(solid_, at, 0, 0, 2, 2, { 0.72f, 0.76f, 0.82f }, s.colour.x * (1 - part));
       else if (s.kind == 6) {
         const int r = 2 + (int)(5 * std::sqrt(part));
         const float grey = 0.035f + 0.05f * part;
