@@ -2195,3 +2195,6 @@ void HandleScreenFlash() {  // 9de9b6
   flag_update_cgram_in_nmi++;
 }
 
+const uint8 *GetSpriteTileset(int set) {  // for hd2d/map.c
+  return kSpriteTilesets[set];
+}

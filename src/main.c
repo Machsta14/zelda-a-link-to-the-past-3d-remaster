@@ -32,6 +32,7 @@
 #include "hd2d/sound.h"
 #include "hd2d/dev.h"
 #include "hd2d/hd2d.h"
+#include "hd2d/map_window.h"
 #include "hd2d/drama.h"
 static SDL_GameController *g_gamepad;  // the last one that was plugged in
 
@@ -482,6 +483,7 @@ int main(int argc, char** argv) {
 
   while(running) {
     while(SDL_PollEvent(&event)) {
+      if (Hd2dMapWindow_Event(&event)) continue;
       switch(event.type) {
       case SDL_CONTROLLERDEVICEREMOVED:
         if (g_gamepad && SDL_GameControllerFromInstanceID(event.cdevice.which) == g_gamepad) SDL_GameControllerClose(g_gamepad), g_gamepad = NULL;
@@ -522,6 +524,9 @@ int main(int argc, char** argv) {
         Hd2dLanguage_Drop(event.drop.file);
         SDL_free(event.drop.file);
         break;
+      case SDL_WINDOWEVENT:  // with two windows, closing this one is not yet SDL_QUIT
+        if (event.window.event == SDL_WINDOWEVENT_CLOSE) running = false;
+        break;
       case SDL_QUIT:
         running = false;
         break;
@@ -529,6 +534,7 @@ int main(int argc, char** argv) {
     }
 
     Hd2dLanguage_Frame();
+    Hd2dMapWindow_Frame(g_window);
     if (g_paused != audiopaused) {
       audiopaused = g_paused;
       if (device)
@@ -760,6 +766,7 @@ static void HandleCommand_Locked(uint32 j, bool pressed) {
     case kKeys_ToggleHd2d: Hd2d_Toggle(), Hd2dSettings_Save(); break;
     case kKeys_ToggleHd2dFilters: Hd2d_ToggleFilters(), Hd2dSettings_Save(); break;
     case kKeys_ToggleHd2dEffects: Hd2d_ToggleEffects(), Hd2dSettings_Save(); break;
+    case kKeys_MapWindow: g_hd2d_prefs.map_window ^= 1, Hd2dSettings_Save(); break;
     case kKeys_VolumeUp:
     case kKeys_VolumeDown: HandleVolumeAdjustment(j == kKeys_VolumeUp ? 1 : -1), Hd2dSettings_Save(); break;
     default: assert(0);

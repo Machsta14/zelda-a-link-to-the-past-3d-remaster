@@ -164,4 +164,6 @@ void Palette_LoadForFileSelect_Shield(int k, uint8 shield);
 void Palette_LoadAgahnim();
 void HandleScreenFlash();
 
+const uint8 *GetSpriteTileset(int set);
+
 #endif // ZELDA3_LOAD_GFX_H_

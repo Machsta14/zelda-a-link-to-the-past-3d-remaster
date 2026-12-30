@@ -38,6 +38,7 @@ enum {
   kKeys_ToggleHd2dFilters,
   kKeys_ToggleHd2dEffects,
   kKeys_Settings,
+  kKeys_MapWindow,
   kKeys_Total,
 };
 

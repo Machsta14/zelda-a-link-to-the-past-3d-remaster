@@ -2942,3 +2942,132 @@ void DisplaySelectMenu() {
   saved_module_for_menu = main_module_index;
   main_module_index = 14;
 }
+
+// For the map in the second window (hd2d/map.c). It reads the tables above and changes nothing.
+int CompanionMap_Floors(int dung, int *basements) {
+  *basements = kDungMap_Tab5[dung] & 0xf;
+  return (kDungMap_Tab5[dung] >> 4 & 0xf) + *basements;
+}
+
+// Ten by ten tiles, by the same rules as DungeonMap_DrawSingleRowOfRooms.
+void CompanionMap_Rooms(int dung, int floor, uint16 *out) {
+  const uint8 *layout = kDungMap_FloorLayout(dung).ptr, *tiles = kDungMap_Tiles(dung).ptr;
+  bool have_map = (link_dungeon_map & kUpperBitmasks[dung]) != 0;
+  for (int i = 0; i < 25; i++) {
+    uint8 room = layout[floor * 25 + i];
+    int count = 0, seen = 0;
+    if (room != 0xf) {
+      for (int k = 0; layout[k] != room; k++) count += layout[k] != 0xf;
+      seen = save_dung_info[room] & 0xf;
+    }
+    for (int q = 0; q < 4; q++) {
+      uint16 t = room == 0xf ? 0xb00 : kDungMap_Tab23[tiles[count] * 4 + q];
+      if (t != 0xb00 && !(seen & 8 >> q))
+        t = !have_map ? 0xb00 : t & 0x1000 ? (t & ~0x1c00) | 0xc00 : t + 0x400;
+      out[(i / 5 * 2 + (q >> 1)) * 10 + i % 5 * 2 + (q & 1)] = t;
+    }
+  }
+}
+
+bool CompanionMap_FindRoom(int dung, int floor, int room, int *x, int *y) {
+  int basements;
+  if (floor < 0 || floor >= CompanionMap_Floors(dung, &basements)) return false;
+  for (int i = 0; i != 3; i++)
+    if (room == kDungMap_Tab21[i]) { room = kDungMap_Tab22[i]; break; }
+  const uint8 *layout = kDungMap_FloorLayout(dung).ptr + floor * 25;
+  for (int i = 0; i < 25; i++)
+    if (layout[i] != 0xf && layout[i] == room) return *x = i % 5, *y = i / 5, true;
+  return false;
+}
+
+// The floor of the boss, or -1 if there is none (any more).
+int CompanionMap_Boss(int dung, int *x, int *y) {
+  int basements, room = kDungMap_Tab25[dung], room_x, room_y;
+  CompanionMap_Floors(dung, &basements);
+  int floor = basements + (int8)kDungMap_Tab28[dung];
+  if (kDungMap_Tab28[dung] == -1 || save_dung_info[room] & 0x800 || !CompanionMap_FindRoom(dung, floor, room, &room_x, &room_y)) return -1;
+  *x = room_x * 16 + (kDungMap_Tab37[dung] >> 8) + 4, *y = room_y * 16 + (kDungMap_Tab37[dung] & 0xff) + 4;
+  return floor;
+}
+
+// As HandleStripes14, but into other memory.
+static void CompanionMap_Stripes(uint16 *vram, const uint8 *p) {
+  while (!(p[0] & 0x80)) {
+    uint16 *dst = vram + (p[0] << 8 | p[1]);
+    int step = p[2] & 0x80 ? 32 : 1, same = p[2] & 0x40, len = (((p[2] & 0x3f) << 8 | p[3]) + 2) >> 1;
+    p += 4;
+    for (int i = 0; i < len; i++, dst += step) *dst = p[0] | p[1] << 8, p += same ? 0 : 2;
+    p += same ? 2 : 0;
+  }
+}
+
+// The wooden frames, the sign, the ground and the plates of the floors: what Module0E_03_01_DrawMap puts together.
+void CompanionMap_Frame(int dung, uint16 *vram) {
+  for (int i = 0; i < 0x2000; i++) vram[i] = 0x300;
+  for (int i = 0; i < 0x800; i++) vram[0x6000 + i] = 0x7f;
+  CompanionMap_Stripes(vram, kBgTilemap_5);
+  int level = kDungMap_Tab0[dung] >> 1;
+  if (level >= 0) {
+    uint8 dst[33];
+    memcpy(dst, kDungMap_Tab3, 14), memcpy(dst + 16, kDungMap_Tab4, 14);
+    WORD(dst[14]) = kDungMap_Tab1[level], WORD(dst[30]) = kDungMap_Tab2[level], dst[32] = 0xff;
+    CompanionMap_Stripes(vram, dst);
+  }
+  uint16 t5 = kDungMap_Tab5[dung];
+  if (t5 & 0x100) {
+    uint16 dst[22];
+    memcpy(dst, kDungMap_Tab6, sizeof(kDungMap_Tab6)), dst[21] = 0xffff;
+    CompanionMap_Stripes(vram, (uint8 *)dst);
+    for (int t = 0x1123; t < 0x1123 + 16 * 0x20; t += 0x20) for (int i = 0; i < 8; i++) vram[t + i] = 0x1b2e;
+  }
+  int t7 = kDungMap_Tab7[(uint8)t5 >= 0x50 ? (((uint8)t5 >> 4) - 4) : (t5 & 0xf) >= 5 ? (t5 & 0xf) : 0], at = t7 - (0x40 - 2) + (t5 & 0xf) * 0x40;
+  for (int j = 0; t7 < 0x1360; t7 += 0x20, j += j != 6)
+    for (int i = 0; i < 8; i++) vram[t7 + i] = kDungMap_Tab8[j] + (t5 & 0x200 ? 0x400 : 0);
+  for (int n = (t5 & 0xf) + (t5 >> 4 & 0xf); n > 0; n--, at -= 0x40)
+    for (int x = 0; x < 8; x++) vram[at + (x >> 2) * 0x20 + (x & 3)] = kDungMap_Tab9[x];
+}
+
+// One floor with its border and number, as the upper or the lower one. floor counts from the lowest.
+void CompanionMap_FloorFrame(int dung, int floor, bool lower, uint16 *vram) {
+  int basements, pd = lower ? 0x180 : 0;
+  CompanionMap_Floors(dung, &basements);
+  uint16 rooms[100];
+  CompanionMap_Rooms(dung, floor, rooms);
+  uint16 *to = vram + pd;
+  int number = floor - basements;
+  to[0x35e >> 1] = (number < 0 ? 0x1f1c : kDungMap_Tab16[number]) & ~0x1000;
+  to[(0x35e >> 1) + 1] = (number < 0 ? kDungMap_Tab16[~number] : 0x1f1d) & ~0x1000;
+  for (int i = 0; i < 4; i++) to[kDungMap_Tab10[i] >> 1] = kDungMap_Tab11[i] & ~0x1000;
+  for (int i = 0; i < 2; i++)
+    for (int j = 0; j < 10; j++) {
+      to[(kDungMap_Tab12[i] >> 1) + j] = kDungMap_Tab13[i] & ~0x1000;
+      to[(kDungMap_Tab14[i] >> 1) + j * 32] = kDungMap_Tab15[i] & ~0x1000;
+    }
+  for (int i = 0; i < 100; i++) to[146 + i / 10 * 32 + i % 10] = rooms[i];
+}
+
+// The height of a floor in the list at the left, as in DungeonMap_DrawLinkPointing.
+int CompanionMap_FloorY(int dung, int floor) {
+  uint8 t5 = kDungMap_Tab5[dung], r2 = t5 & 0xf;
+  if (4 - r2 >= 0) {
+    floor += 4 - r2;
+    if ((t5 >> 4) >= 4) floor -= (t5 >> 4) - 4;
+  }
+  return kDungMap_Tab33[floor & 7];
+}
+
+// What WorldMap_HandleSprites marks: 0 = nothing, 1 = a cross, 2 = the way back through the mirror, else the picture and its colors.
+int CompanionMap_Icon(int i, bool dark, int *x, int *y) {
+  static const uint16 *const kX[7] = { kOwMapCrystal0_x, kOwMapCrystal1_x, kOwMapCrystal2_x, kOwMapCrystal3_x, kOwMapCrystal4_x, kOwMapCrystal5_x, kOwMapCrystal6_x };
+  static const uint16 *const kY[7] = { kOwMapCrystal0_y, kOwMapCrystal1_y, kOwMapCrystal2_y, kOwMapCrystal3_y, kOwMapCrystal4_y, kOwMapCrystal5_y, kOwMapCrystal6_y };
+  static const uint16 *const kTab[7] = { kOwMapCrystal0_tab, kOwMapCrystal1_tab, kOwMapCrystal2_tab, kOwMapCrystal3_tab, kOwMapCrystal4_tab, kOwMapCrystal5_tab, kOwMapCrystal6_tab };
+  int k = savegame_map_icons_indicator;
+  if (i == 7) {
+    *x = bird_travel_x_hi[15] << 8 | bird_travel_x_lo[15], *y = bird_travel_y_hi[15] << 8 | bird_travel_y_lo[15];
+    return !dark && (*x | *y) ? 2 : 0;
+  }
+  if (i > 7 || k > 8 || save_ow_event_info[0x5b] & 0x20 || (k >= 6) != dark || sign16(kX[i][k]) ||
+      (i < 3 && OverworldMap_CheckForPendant(i)) || OverworldMap_CheckForCrystal(i)) return 0;
+  *x = kX[i][k], *y = kY[i][k];
+  return kTab[i][k] >> 8 ? kTab[i][k] | kOverworldMapData[6 - i] << 16 : 1;  // and the number that takes turns with a crystal
+}
