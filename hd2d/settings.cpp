@@ -18,7 +18,7 @@ extern "C" {
 #include "snes/ppu.h"
 }
 
-Hd2dPrefs g_hd2d_prefs = { 1, 1, 1, 1, 1, 1, 0, 128, 1, 100, 0, 0, 0, 0, {}, 0, 0, 0, 0, -1, 0, 1, 1 };
+Hd2dPrefs g_hd2d_prefs = { 1, 1, 1, 1, 1, 1, 0, 128, 1, 100, 0, 0, 0, 0, {}, 0, 0, 0, 0, -1, 0, 1, 1, 0 };
 
 namespace {
 #if defined(__APPLE__) && !defined(TRY_BORDERLESS)
@@ -34,7 +34,7 @@ int g_row, g_page, g_wait = -1, g_taken;   // g_wait: the control that gets a ne
 // Everything the menu can show. kPart and kTune are the first of a run.
 enum Item {
   kToGraphics, kToSound, kToControls, kToLanguage, kDefaults, kQuit, kBack,
-  kView, kFull, kVsync, kSharp, kFps, kToCamera, kToEffects, kToFilters,
+  kView, kFull, kVsync, kSharp, kFps, kMapWindow, kToCamera, kToEffects, kToFilters,
   kAngle, kCamera, kSoft, kSeamless,
   kAll, kGlow, kDay, kHour, kHeadLight, kHeadWeather, kHeadWorld, kHeadFight, kAllParts,
   kPart, kRefine = kPart + kHd2dFx_Count, kScan, kGrey, kToTube, kToTv, kFilterReset,
@@ -48,7 +48,7 @@ struct Entry { const char *name[2], *help[2]; };
 const Entry kEntries[kItemCount] = {
   { { "GRAFIK...", "GRAPHICS..." } }, { { "TON...", "SOUND..." } }, { { "STEUERUNG...", "CONTROLS..." } }, { { "SPRACHE...", "LANGUAGE..." } },
   { { "ALLES ZUR]CKSETZEN", "RESET EVERYTHING" } }, { { "ZUR]CK ZUM SPIEL", "BACK TO THE GAME" } }, { { "ZUR]CK", "BACK" }, { "EINE SEITE ZUR]CK", "ONE PAGE BACK" } },
-  { { "3D-ANSICHT", "3D VIEW" } }, { { "VOLLBILD", "FULL SCREEN" } }, { { "VSYNC", "VSYNC" } }, { { "3D-AUFL\\SUNG", "3D RESOLUTION" } }, { { "BILDRATE ZEIGEN", "SHOW FRAME RATE" } },
+  { { "3D-ANSICHT", "3D VIEW" } }, { { "VOLLBILD", "FULL SCREEN" } }, { { "VSYNC", "VSYNC" } }, { { "3D-AUFL\\SUNG", "3D RESOLUTION" } }, { { "BILDRATE ZEIGEN", "SHOW FRAME RATE" } }, { { "KARTENFENSTER", "MAP WINDOW" } },
   { { "KAMERA...", "CAMERA..." } }, { { "EFFEKTE...", "EFFECTS..." } }, { { "BILDFILTER...", "PICTURE FILTERS..." } },
   { { "KAMERAWINKEL", "CAMERA ANGLE" } }, { { "BOSS-KAMERA", "BOSS CAMERA" } }, { { "WEICHE KAMERA", "SOFT CAMERA" } },
   { { "FLIESSENDE OBERWELT", "SEAMLESS OVERWORLD" } },
@@ -94,7 +94,7 @@ enum Page { kMain, kGraphics, kCameraPage, kEffectsPage, kFiltersPage, kTubePage
 struct PageOf { const char *title[2]; int parent; bool low; int count; int item[24]; };
 const PageOf kPage[kPages] = {
   { { "EINSTELLUNGEN", "SETTINGS" }, -1, false, 6, { kToGraphics, kToSound, kToControls, kToLanguage, kDefaults, kQuit } },
-  { { "GRAFIK", "GRAPHICS" }, kMain, false, 9, { kView, kFull, kVsync, kSharp, kFps, kToCamera, kToEffects, kToFilters, kBack } },
+  { { "GRAFIK", "GRAPHICS" }, kMain, false, 10, { kView, kFull, kVsync, kSharp, kFps, kMapWindow, kToCamera, kToEffects, kToFilters, kBack } },
   { { "KAMERA", "CAMERA" }, kGraphics, false, 5, { kAngle, kCamera, kSoft, kSeamless, kBack } },
   { { "EFFEKTE", "EFFECTS" }, kGraphics, true, 22, { kAll, kGlow, kDay, kHour,
       kHeadLight, kPart + kHd2dFx_Lamps, kPart + kHd2dFx_Mood, kPart + kHd2dFx_Beams,
@@ -189,6 +189,7 @@ void Change(int item, int by) {  // by 0: the main button
   case kView: Hd2d_Switch(0); break;
   case kFull: p.fullscreen = (p.fullscreen + (by < 0 ? kScreens - 1 : 1)) % kScreens; break;  // main.c looks at it
   case kVsync: flip(p.vsync); break;
+  case kMapWindow: flip(p.map_window); break;
   case kSharp: p.sharp = by < 0 ? p.sharp > 75 ? 75 : 50 : by > 0 ? p.sharp < 75 ? 75 : 100 : p.sharp > 75 ? 75 : p.sharp > 50 ? 50 : 100; break;
   case kFps: Hd2d_Switch(3); break;
   case kToEffects: case kAll: Hd2d_Switch(2); break;
@@ -221,7 +222,7 @@ void Change(int item, int by) {  // by 0: the main button
     if (by) return;
     const int german = p.german, full = p.fullscreen, game = p.game_language;
     const bool music = p.own_music != 0;
-    p = Hd2dPrefs{ 1, 1, 1, 1, 1, 1, full, 128, german, 100, 0, 0, 0, 0, {}, 0, 0, 0, 0, game, 0, 1, 1 };
+    p = Hd2dPrefs{ 1, 1, 1, 1, 1, 1, full, 128, german, 100, 0, 0, 0, 0, {}, 0, 0, 0, 0, game, 0, 1, 1, 0 };
     if (!music) SwitchMusic();
     SetPicture(0, true), SetPicture(1, false), SetPicture(2, true), SetPicture(3, false), hd2d::ClockSet(true), ApplyItems(), ResetControlKeys();
     break;
@@ -241,6 +242,7 @@ void ValueOf(int item, char *to, size_t size) {
   case kView: text = Hd2d_IsOn(0) ? on : off; break;
   case kFull: text = p.fullscreen == 2 ? T("RANDLOS", "BORDERLESS") : p.fullscreen ? on : off; break;
   case kVsync: text = p.vsync ? on : off; break;
+  case kMapWindow: text = p.map_window ? on : off; break;
   case kSharp: snprintf(to, size, "%d%%%s", p.sharp, p.sharp < 100 ? T(" (SCHNELLER)", " (FASTER)") : ""); return;
   case kFps: text = Hd2d_IsOn(3) ? on : off; break;
   case kToEffects: {
@@ -319,6 +321,7 @@ extern "C" void Hd2dSettings_Load(void) {
       if (!strcmp(name, "grey")) p.grey = v != 0;
       if (!strcmp(name, "vsync")) p.vsync = v != 0;
       if (!strcmp(name, "seamless")) p.seamless = v != 0;
+      if (!strcmp(name, "map_window")) p.map_window = v != 0;
       if (!strcmp(name, "angle")) p.angle = std::min(std::max(v, (int)kHd2dAngle_Least), (int)kHd2dAngle_Most) - kHd2dAngle_Usual;
       int tune;
       if (sscanf(name, "tune%d", &tune) == 1 && tune >= 0 && tune < 5) p.tune[tune] = std::min(std::max(v, -10), 10);
@@ -348,7 +351,7 @@ extern "C" void Hd2dSettings_Save(void) {
   fprintf(f, "camera %d\nsoft %d\nrumble %d\nplaces %d\nmusic %d\nitems %d\nfullscreen %d\ngerman %d\nvolume %d\nsharp %d\n", p.camera, p.soft, p.rumble, p.place_sound, p.own_music, p.item_switch, p.fullscreen, p.german, p.volume, p.sharp);
   fprintf(f, "refine %d\ntv %d\nscan %d\ngrey %d\ntube %d\ntube_old %d\ntube_fine %d\n", p.refine, p.tv, p.scan, p.grey, p.tube, p.tube_old, p.tube_fine);
   fprintf(f, "angle %d\n", kHd2dAngle_Usual + p.angle);
-  fprintf(f, "vsync %d\nseamless %d\n", p.vsync, p.seamless);
+  fprintf(f, "vsync %d\nseamless %d\nmap_window %d\n", p.vsync, p.seamless, p.map_window);
   for (int i = 0; i < kHd2dFx_Count; i++) if (p.effects_off >> i & 1) fprintf(f, "%s 0\n", kEffectKeys[i]);
   if (p.game_language >= 0) fprintf(f, "game_language %d\n", p.game_language);
   for (int i = 0; i < 5; i++) fprintf(f, "tune%d %d\n", i, p.tune[i]);

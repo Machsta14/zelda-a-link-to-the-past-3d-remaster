@@ -26,6 +26,7 @@ typedef struct Hd2dPrefs {
   int effects_off;  // a bit for each part of the effects, see hd2d.h
   int vsync;        // wait for the screen with each picture, so that none is torn
   int seamless;     // the overworld is one map, see seamless.h
+  int map_window;   // the live map in a second window, see map_window.h
 } Hd2dPrefs;
 enum { kHd2dAngle_Usual = 41, kHd2dAngle_Least = 40, kHd2dAngle_Most = 55 };
 extern Hd2dPrefs g_hd2d_prefs;

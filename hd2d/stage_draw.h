@@ -12,7 +12,13 @@ uniform sampler2D uClouds; uniform float uSky, uTime, uBright;
 void main() {
   vec3 x = c;
   if (uSky > 0.5) {
-    x = texture(uClouds, (floor(at.xz + vec2(uTime * 1.6, 0)) + 0.5) / 512.0).rgb;
+    vec2 q = at.xz + vec2(uTime * 1.6, 0);
+    x = texture(uClouds, (floor(q) + 0.5) / 512.0).rgb;
+    if (uSky > 1.5) {  // drawn only once for each pixel: four looks at it
+      vec2 dx = dFdx(q) * 0.25, dy = dFdy(q) * 0.25;
+      x = vec3(0);
+      for (int i = 0; i < 4; i++) x += 0.25 * texture(uClouds, (floor(q + dx * float((i & 1) * 2 - 1) + dy * float((i >> 1) * 2 - 1)) + 0.5) / 512.0).rgb;
+    }
     float far = length((at.xz - vec2(256, 262)) * vec2(1.0, 1.0));
     x = mix(x, x * vec3(0.80, 0.88, 1.0), smoothstep(150.0, 420.0, far));
   }
@@ -83,6 +89,14 @@ void main() {
   o = vec4(0, 0, 0, rim * uShift.x * 0.0 + rim);
 }
 )";
+// For the second window: the land over the clouds, and what lies over both in the pixels of the game
+static const char kPasteFs[] = R"(#version 330 core
+in vec2 uv; out vec4 o; uniform sampler2D uTex; void main() { o = texture(uTex, uv); }
+)";
+static const char kPanelFs[] = R"(#version 330 core
+in vec2 uv; out vec4 o; uniform sampler2D uTex; uniform float uTop, uDot;
+void main() { o = texelFetch(uTex, ivec2(vec2(gl_FragCoord.x, uTop - gl_FragCoord.y) / uDot), 0); }
+)";
 static const char kSparkFs[] = R"(#version 330 core
 in vec4 c; out vec4 o; void main() { o = vec4(c.rgb * c.a, 1); }
 )";
@@ -129,6 +143,42 @@ class StageView {
     Notice(w, h, dot);
     glBindVertexArray(0);
     return true;
+  }
+
+  // The map of the world in the second window, with an OpenGL context of its own. The land is only
+  // drawn again when the camera moves, clouds and markers in every picture.
+  void Beside(const Hd2dStage &s, int w, int h, float time, float dt) {
+    if (!relief_sh_) Init();
+    if (!paste_sh_) paste_sh_ = new Shader(kScreenVs, kPasteFs);
+    glDisable(GL_CULL_FACE), glDisable(GL_SCISSOR_TEST), glDisable(GL_BLEND), glDisable(GL_DEPTH_TEST);
+    const bool fresh = Prepare(s) | Canvas(w, h);
+    const float now[3] = { x_, y_, near_ };
+    const Mat4 vp = Camera(s, w, h, dt, std::max(1.0f, 1.25f * h / w));
+    if (fresh || memcmp(now, land_at_, sizeof(now)) || now[0] != x_ || now[1] != y_ || now[2] != near_) {
+      land_at_[0] = x_, land_at_[1] = y_, land_at_[2] = near_;
+      glBindFramebuffer(GL_FRAMEBUFFER, fbo_), glViewport(0, 0, w * 2, h * 2);
+      glClearColor(0, 0, 0, 0), glDepthMask(GL_TRUE), glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT), glEnable(GL_DEPTH_TEST), glDepthFunc(GL_LEQUAL);
+      Relief(s, vp, time), relief_sh_->Set("uSky", 0.0f), glDrawArrays(GL_TRIANGLES, 0, map_count_);
+      glDisable(GL_DEPTH_TEST);
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, 0), glViewport(0, 0, w, h);
+    glClearColor(0, 0, 0, 1), glClear(GL_COLOR_BUFFER_BIT);
+    Relief(s, vp, time), relief_sh_->Set("uSky", 2.0f), glDrawArrays(GL_TRIANGLES, map_count_, 6);
+    glEnable(GL_BLEND), glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    paste_sh_->Use(), paste_sh_->Set("uTex", 0), glActiveTexture(GL_TEXTURE0), glBindTexture(GL_TEXTURE_2D, color_);
+    glBindVertexArray(empty_), glDrawArrays(GL_TRIANGLES, 0, 3), glDisable(GL_BLEND);
+    Markers(s, vp, w, h, std::max(std::floor(std::min(h / 224.0f, w / 256.0f)), 1.0f));
+    glBindVertexArray(0);
+  }
+  void Panel(const uint32_t *px, int pw, int ph, float dot, int w, int h, bool alone) {
+    if (!panel_sh_) panel_sh_ = new Shader(kScreenVs, kPanelFs), panel_ = MakeTexture(GL_NEAREST), glGenVertexArrays(1, &over_);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0), glViewport(0, 0, w, h), glDisable(GL_DEPTH_TEST), glDisable(GL_CULL_FACE);
+    if (alone) glClearColor(0, 0, 0, 1), glClear(GL_COLOR_BUFFER_BIT);
+    glActiveTexture(GL_TEXTURE0), glBindTexture(GL_TEXTURE_2D, panel_);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, pw, ph, 0, GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, px);
+    panel_sh_->Use(), panel_sh_->Set("uTex", 0), panel_sh_->Set("uTop", (float)h), panel_sh_->Set("uDot", dot);
+    glEnable(GL_BLEND), glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glBindVertexArray(over_), glDrawArrays(GL_TRIANGLES, 0, 3), glBindVertexArray(0), glDisable(GL_BLEND);
   }
 
  private:
@@ -367,42 +417,61 @@ class StageView {
     memcpy(height_, height, sizeof(height_));
   }
 
-  void Map(const Hd2dStage &s, int w, int h, float time, float dt) {
-    static uint16_t known[0x4000], colours[128];
+  bool Prepare(const Hd2dStage &s) {
     // The game brings the map in over several frames. The picture is dark meanwhile.
-    if (memcmp(known, s.map_vram, sizeof(known)) || memcmp(colours, s.cgram, sizeof(colours)) || !map_count_)
-      memcpy(known, s.map_vram, sizeof(known)), memcpy(colours, s.cgram, sizeof(colours)), Build(s);
+    if (!memcmp(known_, s.map_vram, sizeof(known_)) && !memcmp(colours_, s.cgram, sizeof(colours_)) && map_count_) return false;
+    memcpy(known_, s.map_vram, sizeof(known_)), memcpy(colours_, s.cgram, sizeof(colours_)), Build(s);
+    return true;
+  }
+  Mat4 Camera(const Hd2dStage &s, int w, int h, float dt, float wide) {
     const float to[3] = { s.map_x, s.map_y, s.map_near }, soft = near_ < 0 ? 1.0f : std::min(dt * 7, 1.0f);
     float *now[3] = { &x_, &y_, &near_ };
-    for (int k = 0; k < 3; k++) *now[k] += (to[k] - *now[k]) * soft;
-    const float aspect = (float)w / h, half = 0.26f, dist = 660 - 470 * near_, pitch = (58 - 14 * near_) * 3.14159f / 180;
+    for (int k = 0; k < 3; k++) *now[k] = std::fabs(to[k] - *now[k]) < 0.002f ? to[k] : *now[k] + (to[k] - *now[k]) * soft;
+    const float aspect = (float)w / h, half = 0.26f * wide, dist = 660 - 470 * near_, pitch = (58 - 14 * near_) * 3.14159f / 180;
     const Vec3 at{ x_, 4, y_ + 6 - 10 * near_ }, eye = at + Vec3{ 0, std::sin(pitch), std::cos(pitch) } * dist;
-    const Mat4 vp = Mul(Perspective(half, aspect, 20, 2600, 0, 0), LookAt(eye, at, { 0, 1, 0 }));
-    glClearColor(0, 0, 0, 1), glDepthMask(GL_TRUE), glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-    // The picture on the screen has no depth of its own, so it is drawn on one that has.
+    return Mul(Perspective(half, aspect, 20, 2600, 0, 0), LookAt(eye, at, { 0, 1, 0 }));
+  }
+  // The picture on the screen has no depth of its own, so it is drawn on one that has.
+  bool Canvas(int w, int h) {
     if (!fbo_) glGenFramebuffers(1, &fbo_), color_ = MakeTexture(GL_LINEAR), glGenRenderbuffers(1, &depth_);
-    if (fw_ != w || fh_ != h) {
-      fw_ = w, fh_ = h;
-      glBindTexture(GL_TEXTURE_2D, color_), glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w * 2, h * 2, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
-      glBindRenderbuffer(GL_RENDERBUFFER, depth_), glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, w * 2, h * 2);
-      glBindFramebuffer(GL_FRAMEBUFFER, fbo_), glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, color_, 0), glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, depth_);
-    }
+    if (fw_ == w && fh_ == h) return false;
+    fw_ = w, fh_ = h;
+    glBindTexture(GL_TEXTURE_2D, color_), glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w * 2, h * 2, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    glBindRenderbuffer(GL_RENDERBUFFER, depth_), glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, w * 2, h * 2);
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo_), glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, color_, 0), glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, depth_);
+    return true;
+  }
+  void Relief(const Hd2dStage &s, const Mat4 &vp, float time) {
+    relief_sh_->Use(), relief_sh_->Set("uViewProj", vp), relief_sh_->Set("uTime", time), relief_sh_->Set("uBright", s.brightness), relief_sh_->Set("uClouds", 0);
+    glActiveTexture(GL_TEXTURE0), glBindTexture(GL_TEXTURE_2D, clouds_), glBindVertexArray(map_vao_);
+  }
+
+  void Map(const Hd2dStage &s, int w, int h, float time, float dt) {
+    Prepare(s);
+    const Mat4 vp = Camera(s, w, h, dt, 1);
+    glClearColor(0, 0, 0, 1), glDepthMask(GL_TRUE), glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     GLint target = 0;
     glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &target);
+    Canvas(w, h);
     if (target == (GLint)fbo_) target = target_;
     target_ = target;
     glBindFramebuffer(GL_FRAMEBUFFER, fbo_), glViewport(0, 0, w * 2, h * 2);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT), glEnable(GL_DEPTH_TEST), glDepthFunc(GL_LEQUAL);
-    relief_sh_->Use(), relief_sh_->Set("uViewProj", vp), relief_sh_->Set("uTime", time), relief_sh_->Set("uBright", s.brightness), relief_sh_->Set("uClouds", 0);
-    glActiveTexture(GL_TEXTURE0), glBindTexture(GL_TEXTURE_2D, clouds_), glBindVertexArray(map_vao_);
+    Relief(s, vp, time);
     relief_sh_->Set("uSky", 0.0f), glDrawArrays(GL_TRIANGLES, 0, map_count_);
     relief_sh_->Set("uSky", 1.0f), glDrawArrays(GL_TRIANGLES, map_count_, 6);
     glDisable(GL_DEPTH_TEST);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, fbo_), glBindFramebuffer(GL_DRAW_FRAMEBUFFER, target);
     glBlitFramebuffer(0, 0, w * 2, h * 2, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_LINEAR);
     glBindFramebuffer(GL_FRAMEBUFFER, target), glViewport(0, 0, w, h);
-    // What the game marks stands on pins, in whole pixels
     const float dot = std::max(std::floor(h / 224.0f), 1.0f);
+    Markers(s, vp, w, h, dot);
+    Notice(w, h, dot);
+    glBindVertexArray(0);
+  }
+
+  // What the game marks stands on pins, in whole pixels
+  void Markers(const Hd2dStage &s, const Mat4 &vp, int w, int h, float dot) {
     std::vector<Point> v;
     auto box = [&](float x0, float y0, float x1, float y1, uint32_t c) {
       for (int k : { 0, 1, 2, 1, 3, 2 })
@@ -420,14 +489,13 @@ class StageView {
       for (int k = 0; k < 256; k++) if (m.px[k] >> 24) box(x0 + (k & 15) * dot, y0 + (k >> 4) * dot, x0 + ((k & 15) + 1) * dot, y0 + ((k >> 4) + 1) * dot, m.px[k]);
     }
     Loose(v, *gold_sh_);
-    Notice(w, h, dot);
-    glBindVertexArray(0);
   }
 
-  Shader *relief_sh_ = nullptr, *gold_sh_ = nullptr, *layer_sh_ = nullptr, *spark_sh_ = nullptr;
-  GLuint tex_[kHd2dLayers] = {}, clouds_ = 0, notice_ = 0, empty_ = 0, map_vao_ = 0, map_vbo_ = 0, loose_vao_ = 0, loose_vbo_ = 0, fbo_ = 0, color_ = 0, depth_ = 0;
+  Shader *relief_sh_ = nullptr, *gold_sh_ = nullptr, *layer_sh_ = nullptr, *spark_sh_ = nullptr, *paste_sh_ = nullptr, *panel_sh_ = nullptr;
+  GLuint panel_ = 0, over_ = 0, tex_[kHd2dLayers] = {}, clouds_ = 0, notice_ = 0, empty_ = 0, map_vao_ = 0, map_vbo_ = 0, loose_vao_ = 0, loose_vbo_ = 0, fbo_ = 0, color_ = 0, depth_ = 0;
   GLint target_ = 0;
   int map_count_ = 0, fw_ = 0, fh_ = 0;
   int8_t height_[512 * 512];
-  float x_ = 0, y_ = 0, near_ = -1;
+  float x_ = 0, y_ = 0, near_ = -1, land_at_[3] = {};
+  uint16_t known_[0x4000] = {}, colours_[128] = {};
 };

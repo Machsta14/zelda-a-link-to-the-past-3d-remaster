@@ -2502,6 +2502,11 @@ extern "C" bool Hd2d_DrawFlat(unsigned flat_tex, int flat_h, unsigned target, in
   if (Finish::Wanted()) g_finish.Tv(target, width, height, (float)x, (float)(height - y - h), (float)h / (flat_h >= 448 ? flat_h / 4 : flat_h));
   return true;
 }
+extern "C" void Hd2dBeside_Draw(const Hd2dStage *s, int w, int h, float time, float dt, const uint32_t *panel, int pw, int ph, float dot) {
+  static hd2d::StageView view;  // not the one of the game: its pictures belong to the other window
+  if (s) view.Beside(*s, w, h, time, dt);
+  view.Panel(panel, pw, ph, dot, w, h, !s);
+}
 extern "C" void Hd2d_Toggle(void) { hd2d::g_renderer.Toggle(); }
 extern "C" void Hd2d_ToggleFilters(void) { hd2d::g_renderer.ToggleFilters(); }
 extern "C" void Hd2d_SetEnabled(bool on, bool immediately) { hd2d::g_renderer.SetEnabled(on, immediately); }
