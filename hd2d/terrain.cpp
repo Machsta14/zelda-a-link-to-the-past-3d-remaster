@@ -594,7 +594,7 @@ void Terrain::SolveGround(const Hd2dScene &s) {
     if (d.x1 >= 0) decks_.push_back(d);
   }
   // Set by hand to be nothing but rock.
-  const int corner = from_[I(kHd2dMargin, kHd2dMargin)];
+  const int corner = s.open_world ? -1 : from_[I(kHd2dMargin, kHd2dMargin)];  // there one sees what is behind
   auto behind = [&](int from) {
     for (const Behind &b : kBehind)
       if (corner == b.area_y * 512 + b.area_x && from % 512 >= b.x0 && from % 512 <= b.x1 && from / 512 >= b.y0 && from / 512 <= b.y1) return true;
@@ -751,6 +751,7 @@ void Terrain::SolveGround(const Hd2dScene &s) {
   // Outside of the area its border is only repeated, which must not add up to mountains.
   auto trust = [&](int i) {
     int x = i % w_, y = i / w_;
+    if (s.open_world) return from_[i] < 0 ? 0.05f : 1.0f;
     return x < kHd2dMargin || y < kHd2dMargin || x >= w_ - kHd2dMargin || y >= h_ - kHd2dMargin ? 0.05f : 1.0f;
   };
   for (int x = 0; x < w_; x++) {
@@ -1075,9 +1076,10 @@ void Terrain::SolveGround(const Hd2dScene &s) {
   }
   // The camera never looks beyond the area. A wall at its left or right border that has its
   // foot inside climbs up to the border, whatever lies on the other side.
+  // All of that is not true for the open overworld, where the rock goes on as it is drawn.
   std::vector<std::pair<int, float>> risen;
   std::vector<uint8_t> closed(h_ * 2, 0);  // rows where nothing beyond the left, the right border counts
-  for (int side = 0; side < 2; side++) {
+  for (int side = 0; side < 2 && !s.open_world; side++) {
     const int d = side ? -1 : 1, edge = side ? w_ - 1 - kHd2dMargin : (int)kHd2dMargin;
     auto wall = [&](int x, int y) {
       int i = I(x, y);
@@ -1102,7 +1104,7 @@ void Terrain::SolveGround(const Hd2dScene &s) {
     }
   }
   // Whatever rock reaches the left or right border ends there: nobody ever sees how it goes on.
-  for (int y = kHd2dMargin; y < h_ - kHd2dMargin; y++) {
+  for (int y = kHd2dMargin; y < h_ - kHd2dMargin && !s.open_world; y++) {
     const int l = I(kHd2dMargin, y), r = I(w_ - 1 - kHd2dMargin, y);
     if (!known[l] && deck_[l] < 0) closed[y] = 1;
     if (!known[r] && deck_[r] < 0) closed[h_ + y] = 1;
@@ -1381,7 +1383,7 @@ void Terrain::FindBanks(const Hd2dScene &s) {
   const int n = w_ * h_, line = w_ * 8;
   // Falls by at most one pixel for each pixel of the drawing, more would make it overhang.
   static const float kRound[kReach + 1] = { kSink, 4, 3, 2, 1.2f, 0.6f, 0.2f, 0 };
-  bank_.assign(n, -1), banks_.clear();
+  bank_.assign(n, -1), banks_.clear(), cone_.assign(n, 0);
   auto rgb = [&](int i, int c) { return (int)(s.look[i] ? s.looks[s.look[i] - 1].colours : s.falls ? s.full_colours : s.cgram)[c]; };
   auto depth = [&](int i) { return !s.falls && (from_[i] < 0 || (from_[i] % 512 >= 192 && from_[i] / 512 < 64)); };  // clouds below Death Mountain
   auto wet = [&](int i) { return (kind_[i] == kWater || afloat_[i]) && !depth(i); };
@@ -1635,7 +1637,7 @@ void Terrain::FindSlabs(const Hd2dScene &s) {
         const float out = away[0][at], in = away[1][at];
         drop[k] = in == 0 ? -full : -full * out / (out + in);
       }
-      bank_[c] = (int)banks_.size(), banks_.push_back(drop);
+      bank_[c] = (int)banks_.size(), banks_.push_back(drop), cone_[c] = cone;
     }
   }
 }
@@ -4590,9 +4592,13 @@ void Terrain::EmitBank(int x, int y, const Vertex *q) {
     const float fx = cx / 8.0f, fy = cy / 8.0f;
     return (q[0].y * (1 - fx) + q[3].y * fx) * (1 - fy) + (q[1].y * (1 - fx) + q[2].y * fx) * fy - share * drop[cy * 9 + cx];
   };
+  // Height usually moves what is drawn south by as much, so that it stays where one saw it. A cone is drawn with
+  // its top 9 pixels north of its middle and is 31 high: moved that far it would lean towards the camera.
+  const float south = cone_[I(x, y)] ? 9 / 31.0f : 1;
   auto at = [&](int cx, int cy) {
     Vertex v = q[0];
-    v.y = high(cx, cy), v.x += cx, v.z = q[0].z - q[0].y + cy + v.y, v.u += cx, v.v += cy;
+    const float fx = cx / 8.0f, fy = cy / 8.0f, level = (q[0].y * (1 - fx) + q[3].y * fx) * (1 - fy) + (q[1].y * (1 - fx) + q[2].y * fx) * fy;
+    v.y = high(cx, cy), v.x += cx, v.z = q[0].z - q[0].y + cy + level + south * (v.y - level), v.u += cx, v.v += cy;
     return v;
   };
   if (std::all_of(drop.begin(), drop.end(), [&](float d) { return d == drop[0]; })) {
@@ -4609,7 +4615,7 @@ void Terrain::EmitBank(int x, int y, const Vertex *q) {
       const int l = std::max(cx - 1, 0), r = std::min(cx + 2, 8), t = std::max(cy - 1, 0), b = std::min(cy + 2, 8);
       const float dx = (high(r, cy) + high(r, cy + 1) - high(l, cy) - high(l, cy + 1)) / (2 * (r - l));
       const float dy = (high(cx, b) + high(cx + 1, b) - high(cx, t) - high(cx + 1, t)) / (2 * (b - t));
-      const float ny = std::max(1 + dy, 0.1f), len = std::sqrt(dx * dx * ny * ny + ny * ny + dy * dy);
+      const float ny = std::max(1 + south * dy, 0.1f), len = std::sqrt(dx * dx * ny * ny + ny * ny + dy * dy);
       for (Vertex &v : p) v.nx = -dx * ny / len, v.ny = ny / len, v.nz = -dy / len;
       if (forest_[I(x, y)] && std::min({ -drop[cy * 9 + cx], -drop[cy * 9 + cx + 1], -drop[cy * 9 + cx + 9], -drop[cy * 9 + cx + 10] }) > 2.5f)  // it is dark below the bushes that stand on it
         for (Vertex &v : p) v.u = crown_art_.tone[1][0] + 0.5f, v.v = crown_art_.tone[1][1] + 0.5f, v.u0 = v.v0 = 0, v.u1 = (float)(w_ * kCell), v.v1 = (float)(crown_art_.high * kCell);
@@ -4999,7 +5005,7 @@ void Terrain::FindSideWalls(const Hd2dScene &s) {
   std::map<std::array<int, 4>, int> known;  // wall, colours, look, eaves -> its place
   int first = 0, used = 0;
   for (int i = 0; i < w_ * h_; i++) {
-    if (!raised_[i] || face_row_[i] != i / w_ || i < 2 * w_ || face_count_[i] != 3 || kind_[i - 3 * w_] != kRoof) continue;
+    if (!raised_[i] || face_row_[i] != i / w_ || i < 3 * w_ || face_count_[i] != 3 || kind_[i - 3 * w_] != kRoof) continue;
     const int t = s.words[i] & 0x3ff, wall = among(t, kPlaster) ? 0 : among(t, kBricks) ? 1 : among(t, kStones) ? 2 : -1;
     if (wall < 0) continue;
     // The end of the eaves is bevelled as well, the cell beside it is not.
@@ -5326,6 +5332,12 @@ bool Terrain::Clear(const Hd2dScene &s, std::vector<std::pair<int, int>> *change
   return true;
 }
 
+bool Terrain::Same(const Hd2dScene &s) const {
+  const size_t n = (size_t)w_ * h_;
+  return BuiltFor(s.x0, s.y0, s.w, s.dark_world) && !s.indoors && !s.grove && !s.falls && !falls_ && seen_words_.size() == n &&
+         std::equal(seen_words_.begin(), seen_words_.end(), s.words) && std::equal(seen_attr_.begin(), seen_attr_.end(), s.attr) && std::equal(seen_look_.begin(), seen_look_.end(), s.look);
+}
+
 void Terrain::Build(const Hd2dScene &s) {
   w_ = s.w, h_ = s.h, x0_ = s.x0, y0_ = s.y0, dark_ = s.dark_world != 0, falls_ = s.falls;
   feet_.clear();
@@ -5338,6 +5350,7 @@ void Terrain::Build(const Hd2dScene &s) {
     seen_rooms_.assign(rooms, rooms + sizeof(Hd2dRoom) * s.num_rooms);
     return BuildRoom(s);
   }
+  seen_look_.assign(s.look, s.look + n);
   litter_.assign(n, 0);
   if (s.grove) return grass_.assign(n, 0), seen_words_.clear(), BuildGrove(s);
   grass_.assign(n, 0), blades_.assign(n, 0), stone_at_.assign(n, -1), stone_first_.assign(n, -1), stone_end_.assign(n, -1), floor_first_.assign(n, -1);
@@ -5346,7 +5359,7 @@ void Terrain::Build(const Hd2dScene &s) {
     if (s.attr[i] == 0x40 && (s.words[i] & 0x3ee) == 0x18c) grass_[i] = 1 + (s.words[i] & 1) + (s.words[i] >> 3 & 2);
   Classify(s);
   SolveGround(s);
-  RaiseBorderWall();
+  if (!s.open_world) RaiseBorderWall();
   FindBanks(s);
   FindSlabs(s);
   BuildPyramid(s);
@@ -5419,6 +5432,12 @@ Terrain::Way Terrain::DoorAt(float wx, float wy, float *edge) const {
   if (!room_ || ground_.empty()) return kNoDoor;
   int cx = (int)std::floor((wx - x0_) / kCell), cy = (int)std::floor((wy - 6 - y0_) / kCell);
   auto at = [&](int x, int y) { return x >= 0 && y >= 0 && x < w_ && y < h_ ? (int)room_door_[I(x, y)] : 2; };
+  // A short doorway at the side: who walks on is inside of the wall behind it.
+  bool walled = false;
+  if (at(cx, cy) == 3)
+    for (int d = 1; d < 7 && !walled; d++)
+      for (int k = -1; k <= 1 && !walled; k += 2)
+        if (at(cx + d * k, cy) == 1) cx += d * k, walled = true;
   if (at(cx, cy) != 1) {  // on the way to the next room he leaves this one
     if (at(cx, cy) != 2) return kNoDoor;
     int near = 7, nx = 0, ny = 0;
@@ -5435,19 +5454,63 @@ Terrain::Way Terrain::DoorAt(float wx, float wy, float *edge) const {
   while (at(b + 1, cy) == 1) b++;
   while (at(cx, up - 1) == 1) up--;
   while (at(cx, down + 1) == 1) down++;
-  if (std::max(b - a, down - up) < 2) return kNoDoor;
+  if (std::max(b - a, down - up) < 1) return kNoDoor;
   // At one end is the room.
   auto open = [&](int x, int y) { return at(x, y) == 0 && attr_[I(x, y)] != 1; };
-  if (b - a > down - up) {
+  // A doorway in a slope can be as deep as it is wide: then the side of the room tells which way it leads.
+  const bool square = b - a == down - up && (open(a - 1, cy) || open(b + 1, cy)) && !open(cx, up - 1) && !open(cx, down + 1);
+  if (b - a > down - up || square) {
     const bool west = open(a - 1, cy), east = open(b + 1, cy);
     if (!west && !east) return kNoDoor;
     const bool left = east && (!west || b - cx <= cx - a);
     *edge = x0_ + (left ? b + 1 : a) * kCell;
     return left ? kWest : kEast;
   }
+  if (walled) return kNoDoor;
   if (down - up < 7 && open(cx, down + 1)) return *edge = y0_ + (down + 1) * kCell, kNorth;
   if (open(cx, up - 1)) return *edge = y0_ + up * kCell, kSouth;
   return kNoDoor;
+}
+
+// A doorway may be painted on the slope up from the floor. Who goes through it stays as high as the floor before it,
+// only stairs lead up or down.
+float Terrain::FeetAt(float wx, float wy, float door_y, bool below) const {
+  const float here = GroundAt(wx, wy, below);
+  float edge;
+  if (!indoors()) return here;
+  Way way = DoorAt(wx, door_y, &edge);
+  int cx = (int)std::floor((wx - x0_) / kCell), cy = (int)std::floor((door_y - 6 - y0_) / kCell);
+  // Farther on he is inside of the wall behind the door: then it is the door he came through.
+  auto inside = [&](int x, int y) { return x >= 0 && y >= 0 && x < w_ && y < h_ ? (int)room_door_[I(x, y)] : 2; };
+  if (way == kNoDoor && inside(cx, cy) == 3) {
+    bool found = false;
+    for (int d = 1; d < 7 && !found; d++)
+      for (int k = 0; k < 4 && !found; k++) {
+        const int x = cx + d * ((k == 0) - (k == 1)), y = cy + d * ((k == 2) - (k == 3));
+        if (inside(x, y) == 1) cx = x, cy = y, found = true;
+      }
+    if (!found) return here;
+    way = DoorAt(x0_ + (cx + 0.5f) * kCell, y0_ + (cy + 0.5f) * kCell + 6, &edge);
+  } else if (way == kNoDoor && inside(cx, cy) != 1) {
+    return here;
+  }
+  for (int dy = -1; dy <= 1; dy++)
+    for (int dx = -1; dx <= 1; dx++) {
+      const int x = cx + dx, y = cy + dy;
+      if (x < 0 || y < 0 || x >= w_ || y >= h_) continue;
+      const uint8_t a = attr_[I(x, y)];
+      if ((a >= 0x30 && a < 0x40) || a == 0x5e || a == 0x5f) return here;
+    }
+  auto level = [&](float floor) { return here < floor - 6 ? here : floor; };
+  if (way == kWest || way == kEast) return level(GroundAt(edge + (way == kWest ? 4 : -4), wy, below));
+  if (way != kNoDoor) return level(GroundAt(wx, edge + (way == kNorth ? 4 : -4), below));
+  // Some doors have their floor in a part that does not count as the room: it lies right before them.
+  for (int k = -1; k <= 1; k += 2) {
+    int y = cy;
+    while (inside(cx, y) == 1) y -= k;
+    if ((inside(cx, y) == 0 || inside(cx, y) == 2) && (attr_[I(cx, y)] == 0 || attr_[I(cx, y)] == 9)) return level(GroundAt(wx, y0_ + (y + 0.5f) * kCell, below));
+  }
+  return here;
 }
 
 float Terrain::LadderFront(float wx, float wy) const {
@@ -5455,7 +5518,14 @@ float Terrain::LadderFront(float wx, float wy) const {
   if (ground_.empty()) return before;
   if (room_) {  // in a door one stands inside of the wall
     const int cx = (int)((wx - x0_) / kCell), cy = (int)((wy - 6 - y0_) / kCell);
-    return cx >= 0 && cy >= 0 && cx < w_ && cy < h_ && room_door_[I(cx, cy)] == 1 ? before + 48 : before;
+    if (cx < 0 || cy < 0 || cx >= w_ || cy >= h_) return before;
+    if (room_door_[I(cx, cy)] == 1) return before + 48;
+    // The projected depth of a steep flight barely changes across its steps.
+    // Bring the whole figure in front of the treads without moving its feet on screen.
+    const int foot = (int)((wy - y0_) / kCell);
+    if (kind_[I(cx, cy)] == kStairs || (foot < h_ && kind_[I(cx, foot)] == kStairs))
+      return before + 24;
+    return before;
   }
   auto rung = [&](float y) {
     const int cx = (int)((wx - x0_) / kCell), cy = (int)((y - y0_) / kCell);

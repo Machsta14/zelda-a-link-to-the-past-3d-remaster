@@ -1,3 +1,4 @@
+#include "hd2d/seamless.h"
 #include "hd2d/scene.h"
 #include "sprite.h"
 #include "dungeon.h"
@@ -509,7 +510,6 @@ const uint8 kAbsorptionSfx[15] = {0xb, 0xa, 0xa, 0xa, 0xb, 0xb, 0xb, 0xb, 0xb, 0
 static const uint8 kBombsAbsorption[3] = {1, 4, 8};
 const uint8 kAbsorbBigKey[2] = {0x40, 0x20};
 static int AllocOverlord();
-static int Overworld_AllocSprite(uint8 type);
 uint16 Sprite_GetX(int k) {
   return sprite_x_lo[k] | sprite_x_hi[k] << 8;
 }
@@ -573,7 +573,7 @@ static int AllocOverlord() {
   return i;
 }
 
-static int Overworld_AllocSprite(uint8 type) {
+int Overworld_AllocSprite(uint8 type) {
   int i = (type == 0x58) ? 4 :
           (type == 0xd0) ? 5 :
           (type == 0xeb || type == 0x53 || type  == 0xf3) ? 14 : 13;
@@ -1119,6 +1119,8 @@ void Sprite_Main() {  // 868328
     ancilla_floor[4] = 0;
     Sprite_ProximityActivation();
     Hd2dFar_WakeUp();
+    if (main_module_index == 9 && !submodule_index && !flag_unk1)
+      Seamless_Followers();
   }
   is_in_dark_world = (savegame_is_darkworld != 0);
   if (submodule_index == 0)
@@ -1982,6 +1984,8 @@ bool Sprite_CheckTileProperty(int k, int j) {  // 86e73c
     y = cur_sprite_y + kSprite_Func5_Y[j];
     in_bounds = (uint16)(x - sprcoll_x_base) < sprcoll_x_size &&
                 (uint16)(y - sprcoll_y_base) < sprcoll_y_size;
+    if (Seamless_On())  // the border of an area is no wall
+      in_bounds = Seamless_AreaAt((int16)x, (int16)y) >= 0;
   }
   if (!in_bounds) {
     if (sprite_flags2[k] & 0x40) {
@@ -3727,6 +3731,22 @@ void Sprite_OverworldReloadAll_justLoad() {  // 89c49d
   Overworld_LoadSprites();
   Sprite_ActivateAllProxima();
 }
+
+// Link has just walked over the border: what was killed over there a moment ago stays dead.
+void Sprite_OverworldReloadAll_justLoad_Seamless(int area) {
+  const uint8 *dead = Seamless_Loaded(area & 0x3f);
+  Sprite_ResetAll_noDisable();
+  Overworld_LoadSprites();
+  if (dead)
+    memcpy(overworld_sprite_was_loaded, dead, 0x200);
+  Seamless_MarkAway(area);
+  Hd2dFar_EnterArea(area);
+  Sprite_ActivateAllProxima();
+}
+
+int Sprite_TypePalette(int type) { return kSpriteInit_Flags3[type] >> 1 & 7; }
+bool Sprite_TypeHurts(int type) { return kSpriteInit_BumpDamage[type] != 0; }
+const uint8 *Sprite_ListOfArea(int area) { return GetOverworldSpritePtr(area); }
 
 void Overworld_LoadSprites() {  // 89c4ac
   sprcoll_x_base = (overworld_area_index & 7) << 9;

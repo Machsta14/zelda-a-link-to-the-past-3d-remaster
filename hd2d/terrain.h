@@ -22,8 +22,9 @@ namespace hd2d {
 // kMatLid: the pattern around a room at the height of its walls. Its nx says how much one sees through it
 // kMatLoose: solid like an object, but with a sprite as its picture
 // kMatCrown: the same, and Link can be seen behind it like behind the other trees
+// kMatHollow, kMatJamb: the back and the sides of a doorway, darker the deeper one looks; still ground or a wall in the south
 // Below 0 it is ground that sways in the wind, the more the further below: the leaves of bushes.
-constexpr float kMatGround = 0, kMatSouth = 0.02f, kMatPlatform = 0.06f, kMatLid = 0.15f, kMatSky = 0.25f, kMatAbyss = 0.3f, kMatObject = 1, kMatBlade = 1.25f, kMatFlame = 1.4f, kMatSprite = 2, kMatLoose = 2.25f, kMatCrown = 2.4f, kMatWater = 3, kMatLawn = 4;
+constexpr float kMatGround = 0, kMatSouth = 0.02f, kMatHollow = 0.006f, kMatJamb = 0.008f, kMatHollowSouth = 0.022f, kMatJambSouth = 0.024f, kMatPlatform = 0.06f, kMatLid = 0.15f, kMatSky = 0.25f, kMatAbyss = 0.3f, kMatObject = 1, kMatBlade = 1.25f, kMatFlame = 1.4f, kMatSprite = 2, kMatLoose = 2.25f, kMatCrown = 2.4f, kMatWater = 3, kMatLawn = 4;
 
 struct Vertex {
   float x, y, z;
@@ -77,6 +78,7 @@ struct RoomPlan {
   bool open_sky = false;     // around the room is nothing but the sky
   int out_x = 0, out_y = 0;   // where the pattern beyond the walls is found, 4 x 2 cells
   std::vector<uint8_t> blank;  // ways behind doors, on which nothing is drawn
+  std::vector<uint8_t> hung;   // banners: wall with a drawing of its own
   std::vector<int> area;   // connected floor each cell belongs to or -1
   std::vector<int> group;  // of an area: the areas one sees together
   std::vector<int> drop;   // of an area: how many cells it lies lower
@@ -103,6 +105,9 @@ public:
   // Then only the vertices in these ranges, first and end, have changed.
   float wall_top() const { return lid_h_; }  // height of the walls of a room
   bool Clear(const Hd2dScene &s, std::vector<std::pair<int, int>> *changed);
+  // Was it built for this place? And for this very map?
+  bool BuiltFor(int x0, int y0, int w, bool dark) const { return !room_ && x0_ == x0 && y0_ == y0 && w_ == w && dark_ == dark && !seen_words_.empty(); }
+  bool Same(const Hd2dScene &s) const;
   void SetLeafPitch(float pitch) { leaf_pitch_ = pitch; }
   float leaf_pitch() const { return leaf_pitch_; }
   bool leaves() const { return leaves_; }
@@ -135,6 +140,7 @@ public:
   const std::vector<Foot> &feet() const { return feet_; }  // of the falling water: place on the map (x, z) and height (y), for each cell of its width
   // How far to the front someone on a ladder must be drawn: ahead of its rungs, also of those
   // below that stand out over its foot. Elsewhere just the place of the ground.
+  float FeetAt(float wx, float wy, float door_y, bool below) const;  // GroundAt for who walks there
   float LadderFront(float wx, float wy) const;
   // Inside of a door in a northern wall: where the wall stands. Its lintel hides who has walked in.
   bool indoors() const { return room_; }
@@ -169,6 +175,18 @@ private:
   void BuildGrove(const Hd2dScene &s);  // the clearing of the Master Sword, see grove.cpp
   void BuildRoom(const Hd2dScene &s);
   void BuildOneRoom(const Hd2dScene &s, const Hd2dRoom &room);
+  // An open doorway: where its drawing lies on the map and which way it leads. The wall there is pressed in like a tub.
+  struct Tub {
+    float u0, v0, u1, v1, dx, dz, n[3];  // n: out of the wall, the same for all of its pieces
+    float x, y, width;                   // where the way meets the floor, and how wide it is
+    bool stairs;                         // steps are drawn in it, they are seen at its back
+    float lintel;                        // how far in the drawn frame at its back begins
+    float rim[4][3], frame[4][3];        // the opening and the stone frame around it: a * u + b * v - c is how far inside an edge
+  };
+  std::vector<Tub> tubs_;
+  void AddTub(float x, float y, float width, float dx, float dz, bool stairs, bool gable, float lintel);
+  void LeanTubs();
+  void PressTubs(std::vector<Vertex> *out, const Vertex *begin, const Vertex *end) const;
   void EmitBalcony(const Hd2dScene &s, const Hd2dRoom &room, int row);
   bool open_sky_ = false;
   void BuildPipes(const Hd2dRoom &room);
@@ -337,10 +355,11 @@ private:
   std::vector<int> blades_;       // and its first vertex
   std::vector<int> stone_at_, stone_first_, stone_end_, floor_first_;  // stone_at_: the first cell of the stone, bush or peg that stands on a cell. Its vertices are noted there, and of the floor of each cell, -1 for none
   std::vector<uint16_t> seen_words_;  // the map as it was given to Build
-  std::vector<uint8_t> seen_attr_;
+  std::vector<uint8_t> seen_attr_, seen_look_;
   std::vector<uint8_t> seen_rooms_;   // bytes of the rooms as they were given to Build
   std::vector<uint8_t> afloat_;   // objects that stand in the water
   std::vector<int> bank_;         // index into banks_ or -1
+  std::vector<uint8_t> cone_;     // cells of a round cone, whose top has to stand over the middle of its foot
   std::vector<std::array<float, 81>> banks_;  // how far each corner of a cell's pixels lies below the plain
   std::vector<uint8_t> paint_;    // the drawing, one byte per pixel
   int sand_ = -1;                 // which of the 16 colours is bare ground

@@ -202,7 +202,7 @@ This works with the unmodified German, French, Canadian French and European Engl
 | Enter | Start | Item screen |
 | Right Shift | Select | Dungeon map, save |
 
-The defaults suit a German QWERTZ keyboard. On a QWERTY keyboard, set the sword to **Z** under **Esc → Keys**.
+The defaults suit a German QWERTZ keyboard. On a QWERTY keyboard, set the sword to **Z** under **Esc → Controls → Keys**.
 
 Controllers work too, with the buttons in their SNES positions. Press the left stick to open the settings.
 
@@ -228,37 +228,61 @@ Snapshots save the exact moment and are separate from the game's own save files.
 ## Settings
 
 Press **Esc**, or the left stick of a controller. The game pauses while the menu is open.
-Choose with up and down, change with left and right or **Enter**, go back with **Esc**. Everything is saved right away.
+Choose with up and down, open a page with **Enter**, change a value with left and right or **Enter**, go one page back with **Esc**. Everything is saved right away.
+
+```
+Settings
+├── Graphics
+│   ├── 3D view, Full screen, VSync, 3D resolution, Show frame rate
+│   ├── Camera           angle, boss camera, soft camera, seamless overworld
+│   ├── Effects          glow and depth, day and night, every single effect
+│   └── Picture filters  smoothing, scanlines, grayscale, tube (CRT), TV signal
+├── Sound                volume, sound of the place, own music
+├── Controls             keys, switch items with L/R, rumble
+├── Language             of the game, of this menu
+└── Reset everything
+```
+
+### Graphics
 
 | Setting | Default | What it does |
 | --- | --- | --- |
 | **3D view** | on | The 3D world. Off shows the original 2D picture. Same as **H** |
-| **Camera angle** | 41 degrees | How steeply the camera looks down: 30 (low, you see far ahead) to 55 (almost from above, like the original). The picture follows while you change it, Enter goes back to 41 |
-| **Glow and depth** | off | Bright things glow, and what is near or far away gets a little blurry. Same as **M** |
-| **Effects...** | on | Opens the [effects](#effects), where each part can be turned on and off. Left and right switch all of them at once, same as **E** |
-| **Day and night** | on | The light outside changes with the time. Off means it is always day |
-| **Time of day** | 10:00 | Moves the clock by one hour. A whole day takes one hour of play |
-| **Boss camera** | on | The camera moves closer to a boss, and strong hits shake the picture |
-| **Soft camera** | on | The camera follows Link with a slight delay instead of sticking to him |
-| **Picture filters...** | | Opens the [picture filters](#picture-filters) |
-| **Show frame rate** | off | Frames per second in the corner. Same as **F** |
 | **Full screen** | off | Same as **Alt+Enter**. On Windows and Linux there is also *Borderless*: an ordinary window without a frame that covers the screen, for monitor features and programs that do not work with full screen |
+| **VSync** | on | Waits for the screen with each picture, so no picture is torn in two. The game runs at the same speed either way |
+| **3D resolution** | 100% | How finely the 3D world is drawn: 100%, 75% or 50%. Less is faster but softer |
+| **Show frame rate** | off | Frames per second in the corner. Same as **F** |
+| **Camera → Camera angle** | 41 degrees | How steeply the camera looks down: 40 (lower, you see further ahead) to 55 (almost from above, like the original). The picture follows while you change it, Enter goes back to 41 |
+| **Camera → Boss camera** | on | The camera moves closer to a boss, and strong hits shake the picture |
+| **Camera → Soft camera** | on | The camera follows Link with a slight delay instead of sticking to him |
+| **Camera → Seamless overworld** | off | The overworld is one map: no stop at the border of an area, and the camera follows Link across it. On a side that no way leads over, the camera stops at the border as usual. Enemies close by move on both sides of a border and can follow him over it; soldiers that stray too far or lose him walk back to their post. Only in 3D, and new: turn it off if something looks wrong |
+| **Effects** | on | Opens the [effects](#effects). Left and right switch all of them at once, same as **E** |
+| **Picture filters** | | Opens the [picture filters](#picture-filters) |
+
+### Sound, controls and language
+
+| Setting | Default | What it does |
+| --- | --- | --- |
 | **Volume** | 100% | **Enter** mutes the sound and turns it back on |
 | **Sound of the place** | on | Wind, water, birds and crickets outside, echo in caves and dungeons |
 | **Own music** | on | Plays [your own tracks](#your-own-music) instead of the original music. Shows *No files* if there are none |
-| **Rumble** | on | Vibration of the controller |
+| **Keys** | | Gives every button of the game a new key. **Enter**, then press the key. Keys that are already taken are refused |
 | **Switch items with L/R** | on | Changes the item without opening the item screen |
+| **Rumble** | on | Vibration of the controller |
 | **Language of the game** | English | Every [language you have added](#other-languages). Applies from the next text on |
 | **Language of this menu** | your system | English or German |
-| **Keys...** | | Gives every button of the game a new key. **Enter**, then press the key. Keys that are already taken are refused |
 | **Reset everything** | | Back to the defaults, including keys, effects and picture filters. Language and full screen stay as they are |
 
 ## Effects
 
-Under **Esc → Effects**. The menu shrinks to a small bar, so you see right away what changes.
+Under **Esc → Graphics → Effects**. The menu shrinks to a small bar, so you see right away what changes.
 
 | Part | What it does |
 | --- | --- |
+| **All effects** | All of the parts below at once. Same as **E** |
+| **Glow and depth** | Bright things glow, and what is near or far away gets a little blurry. Off at the start. Same as **M** |
+| **Day and night** | The light outside changes with the time. Off means it is always day |
+| **Time of day** | Moves the clock by one hour. A whole day takes one hour of play |
 | **Lights and fire** | Torches, lanterns, lit windows, glowing enemies |
 | **Mood of the light** | The special colors of each place, and shadows of clouds |
 | **Beams of light** | Sun between the trees, the lit chapel, rainbows |
@@ -274,20 +298,19 @@ Under **Esc → Effects**. The menu shrinks to a small bar, so you see right awa
 
 ## Picture filters
 
-Under **Esc → Picture filters**. The menu shrinks to a small bar at the edge that says what each filter does, so you see the change right away. They work in 3D and in 2D, are off by default, and can all be combined.
+Under **Esc → Graphics → Picture filters**. The menu shrinks to a small bar at the edge that says what each filter does, so you see the change right away. They work in 3D and in 2D, are off by default, and can all be combined.
 
 | Filter | Choices | What it does |
 | --- | --- | --- |
 | **Smoothing** | see below | Makes the edges of the pixel art smoother |
-| **TV signal** | Composite, S-Video, RGB, Monochrome | The cable between console and television, see below |
-| **Tube (CRT)** | Flat, Curved, Very curved | The screen of an old tube television, see below |
-| **CRT: Format** | Whole picture, 4:3 | 4:3 gives the 3D view the shape of an old television, with a dark frame at the sides |
-| **CRT: Dot pattern** | Strong, Fine | How clearly you see the glowing dots and lines. *Fine* is sharper and calmer |
+| **TV signal: Kind** | Composite, S-Video, RGB, Monochrome | The cable between console and television, see below |
+| **Tube (CRT): Strength** | Flat, Curved, Very curved | The screen of an old tube television, see below |
+| **Tube (CRT): Format** | Whole picture, 4:3 | 4:3 gives the 3D view the shape of an old television, with a dark frame at the sides |
+| **Tube (CRT): Dot pattern** | Strong, Fine | How clearly you see the glowing dots and lines. *Fine* is sharper and calmer |
 | **Scanlines** | 25%, 50%, Full | Dark lines across the picture. With the tube on, this sets how dark the gaps between its lines are |
 | **Grayscale** | on, off | Takes all colour out of the picture |
-| **TV: Saturation, Hue, Contrast, Brightness, Sharpness** | -10 to +10 | The knobs of the television. They only work while *TV signal* is on. **Enter** sets one back to 0 |
-| **3D resolution** | 100%, 75%, 50% | How finely the 3D world is drawn. Less is faster but softer |
-| **Reset filters** | | Turns all filters off and sets the 3D resolution back to 100% |
+| **TV signal: Saturation, Hue, Contrast, Brightness, Sharpness** | -10 to +10 | The knobs of the television. They only work while *TV signal* is on. **Enter** sets one back to 0 |
+| **Reset filters** | | Turns all filters off |
 
 ### Tube (CRT)
 
@@ -342,7 +365,7 @@ If you have already saved something in the launcher, keep a copy of its `saves` 
 
 ## If something goes wrong
 
-- **It runs slowly:** set *3D resolution* to 75 % or 50 % under **Esc → Picture filters**, and turn off *Tube*, *TV signal* and *Glow and depth*.
+- **It runs slowly:** set *3D resolution* to 75 % or 50 % under **Esc → Graphics**, and turn off *Tube*, *TV signal* and *Glow and depth*.
 - **Your game file is refused:** it has to be the unmodified USA version.
 - **Your translation is not recognized:** only exact versions work, listed in `assets/util.py`. There are often several translations into the same language.
 - **The first start fails:** details are in `first_start.log`. If you built the game yourself, you need Python 3 and an internet connection for this step.

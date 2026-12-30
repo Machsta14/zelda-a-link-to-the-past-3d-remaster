@@ -7,6 +7,7 @@
 #include "glsl_shader.h"
 #include "config.h"
 #include "hd2d/hd2d.h"
+#include "hd2d/settings.h"
 
 #define CODE(...) #__VA_ARGS__
 
@@ -36,14 +37,21 @@ static void GL_APIENTRY MessageCallback(GLenum source,
     Die("OpenGL error!\n");
 }
 
+// Waiting for the screen keeps pictures whole. The main loop still keeps the time: a picture that comes late
+// is followed by one left out, and on a faster screen the game is not faster.
+static void SwapWindow(void) {
+  static int interval = -1;
+  const int wanted = g_config.disable_frame_delay || g_hd2d_prefs.vsync;
+  if (wanted != interval)
+    SDL_GL_SetSwapInterval(interval = wanted);
+  SDL_GL_SwapWindow(g_window);
+}
+
 static bool OpenGLRenderer_Init(SDL_Window *window) {
   g_window = window;
   SDL_GLContext context = SDL_GL_CreateContext(window);
   (void)context;
 
-  // The main loop keeps the time. Waiting for the display as well would halve the
-  // speed of the game whenever a frame just misses a refresh.
-  SDL_GL_SetSwapInterval(g_config.disable_frame_delay ? 1 : 0);
   ogl_LoadFunctions();
 
   if (!g_opengl_es) {
@@ -239,12 +247,12 @@ static void OpenGLRenderer_EndDraw() {
 
   was_3d = !g_opengl_es && Hd2d_Draw(g_texture.gl_texture, g_draw_width, g_draw_height, 0, drawable_width, drawable_height);
   if (was_3d) {
-    SDL_GL_SwapWindow(g_window);
+    SwapWindow();
     return;
   }
 
   if (!g_opengl_es && g_glsl_shader == NULL && Hd2d_DrawFlat(g_texture.gl_texture, g_draw_height, 0, drawable_width, drawable_height, viewport_x, viewport_y, viewport_width, viewport_height)) {
-    SDL_GL_SwapWindow(g_window);
+    SwapWindow();
     return;
   }
 
@@ -260,7 +268,7 @@ static void OpenGLRenderer_EndDraw() {
     GlslShader_Render(g_glsl_shader, &g_texture, viewport_x, viewport_y, viewport_width, viewport_height);
   }
 
-  SDL_GL_SwapWindow(g_window);
+  SwapWindow();
 }
 
 static const struct RendererFuncs kOpenGLRendererFuncs = {

@@ -56,7 +56,7 @@ static const uint8 kMainTilesets[37][8] = {
   { 22,  57,  29,  23, 64, 65, 57, 30},
   {  0,  70,  57, 114, 64, 65, 57, 15},
 };
-static const uint8 kSpriteTilesets[144][4] = {
+const uint8 kSpriteTilesets[144][4] = {
   { 0, 73,   0,  0},
   {70, 73,  12, 29},
   {72, 73,  19, 29},
@@ -809,6 +809,21 @@ void LoadNewSpriteGFXSet() {  // 80e031
     Do3To4High16Bit(&g_ram[0x11800], &g_ram[0x8a00], 0x40);
   else
     Do3To4Low16Bit(&g_ram[0x11800], &g_ram[0x8a00], 0x40);
+}
+
+// Would this set of enemy drawings change nothing in the loaded one?
+bool Gfx_SpritesLoaded(int index) {
+  const uint8 *p = kSpriteTilesets[index];
+  return (!p[0] || p[0] == sprite_gfx_subset_0) && (!p[1] || p[1] == sprite_gfx_subset_1) &&
+         (!p[2] || p[2] == sprite_gfx_subset_2) && (!p[3] || p[3] == sprite_gfx_subset_3);
+}
+
+// Is one of the two enemy colour sets that change from area to area the loaded one? Only they use palettes 5 and 6.
+bool Gfx_SpriteColoursLoaded(int set, int palette) {
+  const int8 *d = kOwSprPalInfo + set * 2;
+  if (palette == 5) return d[0] < 0 || d[0] == palette_sp5l;
+  if (palette == 6) return d[1] < 0 || d[1] == palette_sp6l;
+  return true;
 }
 
 void InitializeTilesets() {  // 80e19b
